@@ -13,6 +13,6 @@ Proof of concept: live custom logger registration, signed integer writes, batch 
 - Preserve native electricity, gas, solar and thermostat history.
 - Lightweight C backend and native QML interface.
 
-See [installer instructions](docs/install-rrd.md), [energy collector](docs/collect-energy.md), [native subscription probe](docs/native-subscription.md), [native counter archives](docs/native-counters.md), [pricing and settlement](docs/pricing.md), [architecture](docs/architecture.md), [native RRD findings](docs/native-rrd.md) and [roadmap](docs/roadmap.md).
+See [installer instructions](docs/install-rrd.md), [off-device backups](docs/off-device-backup.md), [energy collector](docs/collect-energy.md), [native subscription probe](docs/native-subscription.md), [native counter archives](docs/native-counters.md), [pricing and settlement](docs/pricing.md), [architecture](docs/architecture.md), [native RRD findings](docs/native-rrd.md) and [roadmap](docs/roadmap.md).
 
 Do not deploy experimental configuration writes without a verified backup. No proprietary firmware, personal meter data or credentials are distributed.

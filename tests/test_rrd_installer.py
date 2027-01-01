@@ -1,4 +1,6 @@
 """Offline fixture tests; no thermostat or external network needed."""
+import hashlib
+import shutil
 import json
 import os
 from pathlib import Path
@@ -302,6 +304,112 @@ class Installer(unittest.TestCase):
         df.chmod(0o755)
         self.assertIn("Insufficient flash",self.run_installer("--native-counters","--apply","--years","1",ok=False))
         self.assertEqual(self.posts(),1)
+    def setup_ram(self, flash=10500, ram=60000, filesystem="tmpfs"):
+        self.ram=self.root/"ram"
+        self.ram.mkdir()
+        self.env.update(TOON_RAM_ROOT=str(self.ram),MOCK_NOW="1800000000")
+        df=self.bin/"df"
+        df.write_text(f"""#!/bin/sh
+echo 'Filesystem 1K-blocks Used Available Use% Mounted on'
+case "$2" in
+    "{self.ram}") echo '{filesystem} 63000 1000 {ram} 2% /ram';;
+    *) echo 'fixture 100000 80000 {flash} 80% /';;
+esac
+""")
+        df.chmod(0o755)
+        date=self.bin/"date"
+        date.write_text('#!/bin/sh\necho "$MOCK_NOW"\n')
+        date.chmod(0o755)
+    def prepare_counter(self):
+        self.set_config(PROBE_NATIVE)
+        self.run_installer("--apply","--years","1")
+        self.setup_ram()
+        out=self.run_installer("--native-counters","--years","1","--prepare-off-device")
+        self.assertIn("No POST made",out)
+        stage=next(self.ram.glob("toon-tibber-install.*"))
+        return stage
+    def copy_and_receipt(self,stage):
+        copied=self.root/"off-device-copy"
+        shutil.copytree(stage,copied)
+        # Recompute independently from the copy rather than echoing the
+        # installer manifest. This is the Mac transfer verification.
+        lines=[]
+        for path in copied.rglob("*"):
+            if path.is_file() and path.name!="checksums.md5":
+                lines.append(hashlib.md5(path.read_bytes()).hexdigest()+" "+str(path.relative_to(copied)))
+        receipt=self.ram/"verified.md5"
+        receipt.write_text("\n".join(sorted(lines))+"\n")
+        self.assertEqual(receipt.read_bytes(),(copied/"checksums.md5").read_bytes())
+        return copied,receipt
+    def apply_prepared(self,stage,receipt,ok=True):
+        return self.run_installer("--apply-prepared",str(stage),"--verified-manifest",str(receipt),
+                                  "--confirm-off-device-backup",ok=ok)
+    def test_off_device_dry_run_and_install_rollback(self):
+        self.set_config(PROBE_NATIVE)
+        self.run_installer("--apply","--years","1")
+        baseline=self.live.read_text()
+        self.setup_ram()
+        before={p.name:p.read_bytes() for p in self.rrd.iterdir()}
+        self.assertIn("Insufficient flash",self.run_installer("--native-counters","--years","1",ok=False))
+        out=self.run_installer("--native-counters","--years","1","--dry-run","--off-device")
+        self.assertIn("required free flash",out)
+        self.assertEqual(list(self.ram.iterdir()),[])
+        self.assertEqual(self.posts(),1)
+        self.run_installer("--native-counters","--years","1","--prepare-off-device")
+        stage=next(self.ram.glob("toon-tibber-install.*"))
+        self.assertEqual(self.posts(),1)
+        self.assertEqual(self.live.read_text(),baseline)
+        self.assertEqual(len(list((self.root/"tsc/toon-tibber").glob("install.*"))),1)
+        copied,receipt=self.copy_and_receipt(stage)
+        self.run_installer("--apply-prepared",str(stage),ok=False)
+        self.assertEqual(self.posts(),1)
+        self.apply_prepared(stage,receipt)
+        self.assertEqual(self.posts(),2)
+        self.assertEqual(len(list((self.root/"tsc/toon-tibber").glob("install.*"))),1)
+        self.assertIn("already verified",self.apply_prepared(stage,receipt))
+        self.assertEqual(self.posts(),2)
+        shutil.rmtree(stage)
+        self.run_installer("--rollback",str(copied),"--confirm-rollback")
+        self.assertEqual(self.posts(),3)
+        self.assertEqual(self.live.read_text(),baseline)
+        for name,value in before.items():
+            self.assertEqual((self.rrd/name).read_bytes(),value)
+    def test_off_device_reject_bad_receipt_or_corrupt_snapshot(self):
+        stage=self.prepare_counter()
+        copied,receipt=self.copy_and_receipt(stage)
+        receipt.write_text("invalid\n")
+        self.assertIn("receipt",self.apply_prepared(stage,receipt,ok=False))
+        receipt.write_bytes((copied/"checksums.md5").read_bytes())
+        archive=next((stage/"archives").glob("*.rra"))
+        archive.write_bytes(b"bad")
+        self.assertIn("checksum mismatch",self.apply_prepared(stage,receipt,ok=False))
+        self.assertEqual(self.posts(),1)
+    def test_off_device_reject_config_or_inventory_drift(self):
+        stage=self.prepare_counter()
+        copied,receipt=self.copy_and_receipt(stage)
+        baseline=self.live.read_text()
+        self.set_config(baseline.replace("en_GB","nl_NL"))
+        self.assertIn("configuration changed",self.apply_prepared(stage,receipt,ok=False))
+        self.set_config(baseline)
+        (self.rrd/"unexpected-archive.rra").write_bytes(b"new")
+        self.assertIn("inventory changed",self.apply_prepared(stage,receipt,ok=False))
+        self.assertEqual(self.posts(),1)
+    def test_off_device_reject_expired_preparation(self):
+        stage=self.prepare_counter()
+        copied,receipt=self.copy_and_receipt(stage)
+        self.env["MOCK_NOW"]="1800001801"
+        self.assertIn("expired",self.apply_prepared(stage,receipt,ok=False))
+        self.assertEqual(self.posts(),1)
+    def test_off_device_requires_tmpfs_capacity(self):
+        self.set_config(PROBE_NATIVE)
+        self.run_installer("--apply","--years","1")
+        self.setup_ram(ram=1)
+        self.assertIn("Insufficient RAM",self.run_installer("--native-counters","--years","1","--prepare-off-device",ok=False))
+        df=self.bin/"df"
+        df.write_text(df.read_text().replace("tmpfs","ubi0:rootfs"))
+        self.assertIn("not on tmpfs",self.run_installer("--native-counters","--years","1","--prepare-off-device",ok=False))
+        self.assertEqual(self.posts(),1)
+        self.assertEqual(list(self.ram.iterdir()),[])
     def test_bad_retention(self):
         self.run_installer("--years","0",ok=False)
         self.assertEqual(self.posts(),0)

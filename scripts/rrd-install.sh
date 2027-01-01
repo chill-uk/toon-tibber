@@ -7,17 +7,24 @@ ROOT=${TOON_DATA_ROOT:-/mnt/data}
 RRD=$ROOT/qmf/var/hcb_rrd
 DISK=$ROOT/qmf/config/config_hcb_rrd.xml
 BASE=$ROOT/tsc/toon-tibber
+RAM=${TOON_RAM_ROOT:-/var/volatile}
 URL=http://127.0.0.1/hcb_config
 MODE=dry
 MODE_SET=no
 YEARS=5
 PROFILE=energy
 BACKUP=
+OFF_DEVICE=no
+RECEIPT=
+CONFIRM_OFF_DEVICE=no
 fail() { echo "ERROR: $*" >&2; exit 1; }
 usage() {
     echo 'Usage: sh rrd-install.sh [--dry-run | --apply] [--years 1..10]'
     echo '       sh rrd-install.sh [--dry-run | --apply] --native-probe'
     echo '       sh rrd-install.sh [--dry-run | --apply] --native-counters [--years 1..10]'
+    echo '       sh rrd-install.sh --dry-run --off-device [--native-counters] [--years 1..10]'
+    echo '       sh rrd-install.sh --prepare-off-device [--native-counters] [--years 1..10]'
+    echo '       sh rrd-install.sh --apply-prepared RAM_BACKUP --verified-manifest MAC_MANIFEST --confirm-off-device-backup'
     echo '       sh rrd-install.sh --rollback BACKUP_DIR --confirm-rollback'
 }
 CONFIRM=no
@@ -25,6 +32,11 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --dry-run) [ "$MODE_SET" = no ] || fail 'Conflicting modes'; MODE_SET=yes;;
         --apply) [ "$MODE_SET" = no ] || fail 'Conflicting modes'; MODE=apply; MODE_SET=yes;;
+        --off-device) OFF_DEVICE=yes;;
+        --prepare-off-device) [ "$MODE_SET" = no ] || fail 'Conflicting modes'; MODE=prepare; MODE_SET=yes; OFF_DEVICE=yes;;
+        --apply-prepared) [ "$MODE_SET" = no ] && [ "$#" -ge 2 ] || fail 'Invalid prepared apply'; MODE=prepared; MODE_SET=yes; OFF_DEVICE=yes; BACKUP=$2; shift;;
+        --verified-manifest) [ "$#" -ge 2 ] || fail 'Missing verified manifest'; RECEIPT=$2; shift;;
+        --confirm-off-device-backup) CONFIRM_OFF_DEVICE=yes;;
         --native-probe) [ "$PROFILE" = energy ] || fail 'Conflicting profiles'; PROFILE=native-probe;;
         --native-counters) [ "$PROFILE" = energy ] || fail 'Conflicting profiles'; PROFILE=native-counters;;
         --years) [ "$#" -ge 2 ] || fail 'Missing years'; YEARS=$2; shift;;
@@ -39,6 +51,15 @@ case "$YEARS" in 1|2|3|4|5|6|7|8|9|10) ;; *) fail 'Years must be 1..10';; esac
 [ "$MODE" != rollback ] || [ "$PROFILE" = energy ] || fail 'Rollback profile is derived from backup'
 [ "$MODE" != rollback ] || [ "$CONFIRM" = yes ] || fail 'Rollback requires --confirm-rollback'
 [ "$MODE" = rollback ] || [ "$CONFIRM" = no ] || fail 'Unexpected rollback confirmation'
+if [ "$MODE" = prepared ]; then
+    [ "$PROFILE" = energy ] || fail 'Prepared profile is derived from backup'
+    [ "$CONFIRM_OFF_DEVICE" = yes ] && [ -n "$RECEIPT" ] || fail 'Prepared apply requires verified off-device manifest and confirmation'
+else
+    [ "$CONFIRM_OFF_DEVICE" = no ] && [ -z "$RECEIPT" ] || fail 'Unexpected off-device confirmation or manifest'
+fi
+if [ "$OFF_DEVICE" = yes ]; then
+    case "$MODE" in dry|prepare|prepared) ;; *) fail 'Use --prepare-off-device for off-device backup';; esac
+fi
 [ -d "$RRD" ] && [ -f "$DISK" ] || fail 'Native RRD paths not found'
 TMP=$(mktemp -d /tmp/toon-tibber.XXXXXX) || fail 'Cannot create temporary directory'
 LOCK=
@@ -262,9 +283,97 @@ backup_kib() {
     echo "$total"
 }
 
+# This route stages the complete backup on actual tmpfs, not just a
+# directory named "volatile". The override is for isolated fixtures.
+ram_check() {
+    [ -d "$RAM" ] && [ "$(cd "$RAM" && pwd -P)" = "$RAM" ] || fail 'RAM staging directory must be an absolute real path'
+    ram_available=$(df -k "$RAM" | awk 'END {if ($1!="tmpfs") exit 1; print $(NF-2)}') ||
+        fail 'RAM staging directory is not on tmpfs'
+    case "$ram_available" in ''|*[!0-9]*) fail 'Cannot determine RAM staging space';; esac
+    [ "$ram_available" -ge "$1" ] || fail "Insufficient RAM staging space: need $1 KiB, available $ram_available KiB"
+}
+# Deterministic integrity manifest. Only the files required for this
+# transaction, including all archive copies, are accepted for hashing.
+# MD5 is used for accidental corruption detection, not authentication.
+snapshot_checksums() {
+    checksum_dir=$1; checksum_dest=$2
+    (
+        cd "$checksum_dir" || exit 1
+        [ -d archives ] && [ ! -L archives ] || exit 1
+        for file in original.xml disk.xml candidate.xml years profile added archive-manifest prepared-epoch; do
+            [ -f "$file" ] && [ ! -L "$file" ] || exit 1
+            md5sum "$file" || exit 1
+        done
+        for file in archives/*.rra archives/*.dat; do
+            [ -e "$file" ] || continue
+            [ -f "$file" ] && [ ! -L "$file" ] || exit 1
+            case "$file" in *[!A-Za-z0-9_./-]*) exit 1;; esac
+            md5sum "$file" || exit 1
+        done
+    ) > "$TMP/hash-raw" || fail 'Cannot hash recovery snapshot'
+    awk '{if (NF!=2 || length($1)!=32 || $1 !~ /^[0-9a-f]+$/) exit 1; print $1,$2}' "$TMP/hash-raw" > "$TMP/hash-normal" ||
+        fail 'Unexpected checksum output'
+    sort "$TMP/hash-normal" > "$checksum_dest"
+}
+verify_snapshot() {
+    [ -f "$BACKUP/checksums.md5" ] && [ ! -L "$BACKUP/checksums.md5" ] || fail 'Missing prepared backup checksum manifest'
+    snapshot_checksums "$BACKUP" "$TMP/actual-checksums"
+    cmp -s "$BACKUP/checksums.md5" "$TMP/actual-checksums" || fail 'Prepared backup checksum mismatch'
+}
+load_prepared() {
+    ram_check 0
+    case "$BACKUP" in "$RAM"/toon-tibber-install.*) ;; *) fail 'Prepared backup must be in the RAM staging directory';; esac
+    [ -d "$BACKUP" ] && [ ! -L "$BACKUP" ] &&
+        [ "$(cd "$BACKUP" && pwd -P)" = "$BACKUP" ] &&
+        [ "${BACKUP%/*}" = "$RAM" ] || fail 'Invalid prepared backup path'
+    verify_snapshot
+    [ -f "$RECEIPT" ] && [ ! -L "$RECEIPT" ] &&
+        [ "$RECEIPT" != "$BACKUP/checksums.md5" ] &&
+        cmp -s "$RECEIPT" "$BACKUP/checksums.md5" ||
+        fail 'Off-device checksum receipt does not match prepared snapshot'
+    PROFILE=$(cat "$BACKUP/profile")
+    YEARS=$(cat "$BACKUP/years")
+    case "$PROFILE" in energy|native-probe|native-counters) ;; *) fail 'Invalid prepared profile';; esac
+    case "$YEARS" in 1|2|3|4|5|6|7|8|9|10) ;; *) fail 'Invalid prepared retention';; esac
+    prepared_epoch=$(cat "$BACKUP/prepared-epoch")
+    current_epoch=$(date +%s)
+    for epoch in "$prepared_epoch" "$current_epoch"; do
+        case "$epoch" in ''|0*|*[!0-9]*) fail 'Invalid preparation clock';; esac
+        [ "${#epoch}" -le 10 ] && [ "$epoch" -ge 1577836800 ] && [ "$epoch" -lt 2147483647 ] || fail 'Invalid preparation clock'
+    done
+    [ "$current_epoch" -ge "$prepared_epoch" ] &&
+        [ "$((current_epoch - prepared_epoch))" -le 1800 ] ||
+        fail 'Prepared backup expired or clock moved backwards; prepare a fresh snapshot'
+    normalize "$BACKUP/original.xml" "$TMP/original.norm"
+    normalize "$BACKUP/disk.xml" "$TMP/saved-disk.norm"
+    normalize "$BACKUP/candidate.xml" "$TMP/saved.norm"
+    cmp -s "$TMP/original.norm" "$TMP/saved-disk.norm" || fail 'Prepared live and disk configurations differ'
+    plan "$TMP/original.norm"
+    [ -s "$TMP/added" ] && cmp -s "$TMP/candidate.norm" "$TMP/saved.norm" &&
+        cmp -s "$TMP/added" "$BACKUP/added" || fail 'Prepared backup is not an additive installer transaction'
+    check_manifest "$BACKUP/archive-manifest" "$BACKUP/archives"
+    if cmp -s "$TMP/live.norm" "$TMP/saved.norm"; then
+        check_manifest "$BACKUP/archive-manifest"
+        check_project "$TMP/all"
+        echo 'Prepared installation already verified; no changes.'
+        exit 0
+    fi
+    cmp -s "$TMP/live.norm" "$TMP/original.norm" || fail 'Live configuration changed since preparation; no POST made'
+    archive_manifest "$TMP/current-manifest"
+    cmp -s "$BACKUP/archive-manifest" "$TMP/current-manifest" ||
+        fail 'Live archive inventory changed since preparation; no POST made'
+    # Metadata sizes may change with normal updates, but files must remain.
+    for file in "$BACKUP"/archives/*.dat; do
+        [ -f "$file" ] || continue
+        [ -f "$RRD/${file##*/}" ] || fail 'Native metadata missing since preparation'
+    done
+}
+
 read_live
+if [ "$MODE" = prepared ]; then load_prepared; fi
 if [ "$MODE" = rollback ]; then
     [ -d "$BACKUP" ] && [ -f "$BACKUP/original.xml" ] && [ -f "$BACKUP/candidate.xml" ] && [ -f "$BACKUP/years" ] || fail 'Not an installer backup'
+    if [ -f "$BACKUP/checksums.md5" ]; then verify_snapshot; fi
     if [ -f "$BACKUP/profile" ]; then PROFILE=$(cat "$BACKUP/profile"); fi
     case "$PROFILE" in energy|native-probe|native-counters) ;; *) fail 'Invalid backup profile';; esac
     YEARS=$(cat "$BACKUP/years")
@@ -331,20 +440,52 @@ awk 'NR==FNR { new[$1]=1; next } !($1 in new)' "$TMP/added" "$TMP/all" > "$TMP/e
 check_project "$TMP/existing"
 bytes_kib=$(((new_bytes + 1023) / 1024))
 backup_size=$(backup_kib)
-needed=$((8192 + bytes_kib + backup_size + 256))
-if [ "$PROFILE" != energy ]; then
-    # Reserve room for an additional full snapshot if the probe must be
-    # rolled back immediately. Existing off-device backup still required.
-    needed=$((needed + backup_size + bytes_kib + 256))
+if [ "$OFF_DEVICE" = yes ]; then
+    # Stage installation snapshot in RAM; still budget flash for the
+    # additional archive bytes AND a complete future rollback snapshot.
+    # Preserve the same 8 MiB reserve rather than trusting compression.
+    needed=$((8192 + 2 * bytes_kib + backup_size + 512))
+    ram_needed=$((8192 + backup_size + 256))
+    if [ "$MODE" = prepared ]; then ram_check 8192; else ram_check "$ram_needed"; fi
+else
+    needed=$((8192 + bytes_kib + backup_size + 256))
+    if [ "$PROFILE" != energy ]; then
+        # Reserve room for an additional full snapshot if the native
+        # subscription must be rolled back immediately.
+        needed=$((needed + backup_size + bytes_kib + 256))
+    fi
 fi
 # Conservative combined budget covers same-volume install and live backup.
 free_check "$RRD" "$needed"
 free_check "$ROOT" "$needed"
 if [ -d "$BASE" ]; then free_check "$BASE" "$needed"; fi
-echo "New archive payload: $new_bytes bytes; required free space: $needed KiB (includes backup and 8 MiB reserve)"
-if [ "$PROFILE" != energy ]; then echo 'Native subscription budget also reserves room for a rollback snapshot.'; fi
+if [ "$OFF_DEVICE" = yes ]; then
+    echo "New archive payload: $new_bytes bytes; required free flash: $needed KiB (includes rollback snapshot and 8 MiB reserve)"
+    echo "RAM staging budget: $ram_needed KiB (includes 8 MiB RAM reserve)"
+else
+    echo "New archive payload: $new_bytes bytes; required free space: $needed KiB (includes backup and 8 MiB reserve)"
+    if [ "$PROFILE" != energy ]; then echo 'Native subscription budget also reserves room for a rollback snapshot.'; fi
+fi
 if [ "$MODE" = dry ]; then echo 'Dry run: no persistent changes and no POST.'; exit 0; fi
-BACKUP=$(mktemp -d "$BASE/install.XXXXXX") || fail 'Cannot create install backup'
+if [ "$MODE" = prepared ]; then
+    # Replan from the current live config below the lock and compare to
+    # the already verified copy; never create a second flash snapshot.
+    cmp -s "$TMP/candidate.norm" "$TMP/saved.norm" && cmp -s "$TMP/added" "$BACKUP/added" ||
+        fail 'Prepared candidate changed; no POST made'
+    check_unchanged "$TMP/live.norm"
+    post_config "$TMP/candidate.xml"
+    verify_live "$TMP/candidate.norm"
+    check_manifest "$BACKUP/archive-manifest"
+    check_project "$TMP/all"
+    echo "Installation verified. Off-device backup receipt accepted; RAM staging retained: $BACKUP"
+    exit 0
+fi
+if [ "$MODE" = prepare ]; then
+    BACKUP=$(mktemp -d "$RAM/toon-tibber-install.XXXXXX") || fail 'Cannot create RAM staging directory'
+    date +%s > "$BACKUP/prepared-epoch"
+else
+    BACKUP=$(mktemp -d "$BASE/install.XXXXXX") || fail 'Cannot create install backup'
+fi
 cp "$TMP/live.xml" "$BACKUP/original.xml"
 cp "$DISK" "$BACKUP/disk.xml"
 cp "$TMP/candidate.xml" "$BACKUP/candidate.xml"
@@ -356,6 +497,14 @@ snapshot "$BACKUP/archives"
 check_manifest "$BACKUP/archive-manifest" "$BACKUP/archives"
 sync
 check_unchanged "$TMP/live.norm"
+if [ "$MODE" = prepare ]; then
+    archive_manifest "$TMP/current-manifest"
+    cmp -s "$BACKUP/archive-manifest" "$TMP/current-manifest" || fail 'Archive inventory changed during preparation'
+    snapshot_checksums "$BACKUP" "$BACKUP/checksums.md5"
+    echo "Prepared RAM backup: $BACKUP"
+    echo 'No POST made. Transfer entire directory off-device, independently verify all checksums and return the manifest within 30 minutes.'
+    exit 0
+fi
 post_config "$BACKUP/candidate.xml"
 verify_live "$TMP/candidate.norm"
 check_manifest "$BACKUP/archive-manifest"

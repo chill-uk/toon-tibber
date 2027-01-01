@@ -71,6 +71,12 @@ profile adds two cumulative 15-minute archives at matching retention,
 only after the six original archives are verified. No changes to the
 existing six definitions or history.
 
+## Optional off-device backups
+
+See [two-stage RAM/off-device backup](off-device-backup.md). This option
+keeps the normal flash safety reserve and requires a separately verified
+off-device backup before applying.
+
 ## Safety and verification
 
 - Read live and persistent XML; reject discrepancies other than formatting.

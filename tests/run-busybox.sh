@@ -4,7 +4,7 @@ set -eu
 BUSYBOX=$(which busybox) || { echo 'BusyBox is required' >&2; exit 1; }
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-for applet in awk cat cmp cp date df dirname grep id ls mkdir mktemp mv rm rmdir sh sleep sync tr wc; do
+for applet in awk cat cmp cp date df dirname grep id ls md5sum mkdir mktemp mv rm rmdir sh sleep sort sync tr wc; do
     ln -s "$BUSYBOX" "$TMP/$applet"
 done
 echo "Running fixture suite with $BUSYBOX ash"

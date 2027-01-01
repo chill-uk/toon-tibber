@@ -19,6 +19,8 @@
 - [x] Verify continued one-minute probe import updates and matching five-minute boundaries.
 - [ ] Verify active export, permanent 15-minute boundary behavior, missing notifications, flash writes and restart.
 - [x] Implement optional permanent native counter profile and fill-only manual recovery using retained counters; host fixtures pass.
+- [x] Implement guarded two-stage RAM/off-device installation backup with independent checksum receipt; host fixtures pass.
+- [ ] Validate RAM/off-device installation and rollback on Toon 1.
 - [ ] Install/test permanent counters on Toon 1; decide source transition and automatic long-range catch-up and boot service.
 - [x] Verify Toon 1 HTTPS connectivity and authenticated Tibber API access (empty price list).
 - [x] Implement fixture-tested bounded daily/history price backend, explicit optional export adjustment and variable-cost reconciliation.
