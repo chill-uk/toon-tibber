@@ -1,0 +1,11 @@
+config.json
+.env
+*.key
+*.pem
+*.tar.gz
+*.rra
+*.dat
+*.o
+/build/
+/bin/
+/firmware/
