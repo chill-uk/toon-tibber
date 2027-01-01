@@ -1,9 +1,9 @@
 """Scheduler fixtures; no real meter or HTTP calls."""
 import os
 from pathlib import Path
-import subprocess
 import tempfile
 import unittest
+from shell_fixture import run_shell_fixture
 
 ROOT=Path(__file__).resolve().parents[1]
 START=1800000000
@@ -32,7 +32,7 @@ echo "Verified through epoch $(((MOCK_NOW - 120) / 900 * 900))"
 """)
         self.env=dict(os.environ,PATH=str(mock)+":"+os.environ["PATH"],TOON_DATA_ROOT=str(self.root),MOCK_NOW=str(START+1020),MOCK_FAIL="no")
     def run_service(self,*args,ok=True,**env):
-        r=subprocess.run(["sh",str(self.service),*args],env=dict(self.env,**env),capture_output=True,text=True)
+        r=run_shell_fixture(self.service,*args,mock_dir=self.root/"bin",env=dict(self.env,**env),capture_output=True,text=True)
         self.assertEqual(r.returncode==0,ok,r.stdout+r.stderr)
         return r
     def calls(self):

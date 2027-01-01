@@ -5,10 +5,10 @@ import io
 import json
 import os
 from pathlib import Path
-import shlex
 import subprocess
 import tempfile
 import unittest
+from shell_fixture import run_shell_fixture
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -162,8 +162,8 @@ else:
             api=base/"api.json"; api.write_text(json.dumps(response([sample()])))
             token=base/"tsc/toon-tibber/token"; token.write_text("fake.fixture.token\n"); token.chmod(0o600)
             def run(name,*args,**overrides):
-                result=subprocess.run([*shlex.split(os.environ.get("TEST_SHELL","sh")),str(scripts/name),*args],
-                                      env=dict(env,**overrides),text=True,capture_output=True)
+                result=run_shell_fixture(scripts/name,*args,mock_dir=mock,
+                                         env=dict(env,**overrides),text=True,capture_output=True)
                 return result
             r=run("fetch-prices.sh")
             self.assertEqual(r.returncode,0,r.stderr); self.assertIn("234567",r.stdout)

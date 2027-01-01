@@ -4,10 +4,10 @@ import io
 import json
 import os
 from pathlib import Path
-import shlex
 import subprocess
 import tempfile
 import unittest
+from shell_fixture import run_shell_fixture
 
 ROOT=Path(__file__).resolve().parents[1]
 START=1800000000
@@ -96,9 +96,8 @@ else:
             for name,values in [("import_counter",[100,150,200,210]),("export_counter",[20,20,25,30])]:
                 (base/("tibber_"+name)).write_text(json.dumps({str(old+i*900):v for i,v in enumerate(values)}))
             def run(*args,extra=()):
-                return subprocess.run([*shlex.split(os.environ.get("TEST_SHELL","sh")),
-                    str(scripts/"collect-energy.sh"),"--source","counters","--from",str(old),
-                    "--to",str(old+2700),*args,*extra],env=env,text=True,capture_output=True)
+                return run_shell_fixture(scripts/"collect-energy.sh","--source","counters","--from",str(old),
+                    "--to",str(old+2700),*args,*extra,mock_dir=mock,env=env,text=True,capture_output=True)
             r=run("--dry-run")
             self.assertEqual(r.returncode,0,r.stderr); self.assertIn(f"{old},{old+900},50,0",r.stdout)
             self.assertFalse((base/"writes").exists())

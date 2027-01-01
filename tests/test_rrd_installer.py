@@ -2,10 +2,10 @@
 import json
 import os
 from pathlib import Path
-import subprocess
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
+from shell_fixture import run_shell_fixture
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/rrd-install.sh"
 NATIVE = """<Config packageRevision="235">
@@ -95,8 +95,8 @@ class Installer(unittest.TestCase):
         self.live.write_text(value)
         self.disk.write_text("\n "+value)
     def run_installer(self,*args,ok=True,mode=""):
-        shell=os.environ.get("TEST_SHELL","sh").split()
-        result=subprocess.run([*shell,str(SCRIPT),*args],env=dict(self.env,MOCK_MODE=mode),text=True,capture_output=True)
+        result=run_shell_fixture(SCRIPT,*args,mock_dir=self.bin,env=dict(self.env,MOCK_MODE=mode),
+                                 text=True,capture_output=True)
         self.assertEqual(result.returncode==0,ok,result.stdout+result.stderr)
         return result.stdout+result.stderr
     def posts(self):

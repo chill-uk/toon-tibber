@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from shell_fixture import run_shell_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
 START = 1800000000  # synthetic epoch aligned to 900 seconds
@@ -108,23 +109,23 @@ else:
             for p in mock.iterdir(): p.chmod(0o755)
             env=dict(os.environ,PATH=str(mock)+":"+os.environ["PATH"],
                      TOON_DATA_ROOT=str(root),TIBBER_QUARTER_BIN=str(self.bin))
-            dry=subprocess.run(["sh",str(script),"--days","1"],env=env,text=True,capture_output=True)
+            dry=run_shell_fixture(script,"--days","1",mock_dir=mock,env=env,text=True,capture_output=True)
             self.assertEqual(dry.returncode,0,dry.stderr)
             self.assertFalse((root/"writes").exists())
             self.assertIn(f"{START},{START+900},75,75",dry.stdout)
-            applied=subprocess.run(["sh",str(script),"--apply","--days","1"],env=env,text=True,capture_output=True)
+            applied=run_shell_fixture(script,"--apply","--days","1",mock_dir=mock,env=env,text=True,capture_output=True)
             self.assertEqual(applied.returncode,0,applied.stderr)
             writes=(root/"writes").read_text().splitlines()
             self.assertEqual(writes,[
                 'loggerName=tibber_import_energy samples={"1800000000":75}',
                 'loggerName=tibber_export_energy samples={"1800000000":75}'])
             self.assertFalse((root/"tsc/toon-tibber/rrd-install.lock").exists())
-            second=subprocess.run(["sh",str(script),"--apply","--days","1"],env=env,text=True,capture_output=True)
+            second=run_shell_fixture(script,"--apply","--days","1",mock_dir=mock,env=env,text=True,capture_output=True)
             self.assertEqual(second.returncode,0,second.stderr)
             self.assertEqual((root/"writes").read_text().splitlines(),writes)
             self.assertIn("Verified through epoch",second.stdout)
             self.assertEqual(second.stdout.count("no changed valid samples"),2)
-            bad=subprocess.run(["sh",str(script),"--apply","--days","1"],env=dict(env,BAD_READBACK="1"),text=True,capture_output=True)
+            bad=run_shell_fixture(script,"--apply","--days","1",mock_dir=mock,env=dict(env,BAD_READBACK="1"),text=True,capture_output=True)
             self.assertNotEqual(bad.returncode,0)
             self.assertIn("Readback mismatch",bad.stderr)
 
