@@ -21,6 +21,8 @@
   interval starts. Behavior on resets, gaps and active export still needs
   independent validation.
 
+Initial hardware probe registration and automatically populated cumulative samples matched both native counters without changing the RRD PID. Continued updates, active export, exact boundary behavior and restart recovery remain open.
+
 No firmware binaries, household identifiers or meter history are distributed.
 
 ## Controlled hardware experiment

@@ -15,9 +15,12 @@
 - [ ] Validate updated collector/scheduler on Toon 1 (paused pending native subscription experiment).
 - [x] Verify native query-time quarter-hour difference resampling with a leading interval.
 - [x] Implement guarded short native subscription probe; host fixtures pass.
-- [ ] Verify parallel native listener fan-out on Toon 1, active export and restart.
+- [x] Verify initial parallel native P1 listener fan-out on Toon 1 without a restart.
+- [ ] Verify continued probe updates, active export, boundary behavior and restart.
 - [ ] Decide permanent storage and boot service after the probe.
-- [ ] Verify Tibber quarter-hour import/export price access, taxes and contract rules.
+- [x] Verify Toon 1 HTTPS connectivity and authenticated Tibber API access (empty price list).
+- [x] Implement fixture-tested bounded daily/history price backend, explicit optional export adjustment and variable-cost reconciliation.
+- [ ] Verify real non-empty quarter-hour prices, Dutch contract import/export rules, ARM build and on-device readback.
 - [ ] Implement reconciliation, missing-data handling and restart recovery.
 - [ ] Build QtQuick-compatible price, usage and financial widgets.
 - [ ] Validate Toon 2 separately.

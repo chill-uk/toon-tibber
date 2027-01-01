@@ -4,7 +4,7 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 out="$root/dist/toon1"
 mkdir -p "$out"
-rm -f "$out/toon-tibber-quarter" "$out/abi.txt"
+rm -f "$out/toon-tibber-quarter" "$out/toon-tibber-pricing" "$out/abi.txt" "$out/pricing-abi.txt"
 image='php@sha256:a089cca89fc945c4a3fcbf425484985e1f121b06473bb1ae1f1e3afa3671f346'
 docker pull --platform linux/arm/v5 "$image"
 test "$(docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}')" = linux/arm
@@ -20,5 +20,12 @@ docker run --rm --pull never --network none --read-only \
     rc=0; /tmp/toon-tibber-quarter || rc=$?
     test "$rc" = 2
     { gcc --version; getconf GNU_LIBC_VERSION; readelf -h -A -l -n -V -d /tmp/toon-tibber-quarter; } > /out/abi.txt
+    gcc -Os -Wall -Wextra -Werror -std=c99 -march=armv5te -marm -mfloat-abi=soft -static-libgcc -Wl,--hash-style=both -o /tmp/toon-tibber-pricing /src/src/pricing.c
+    strip --strip-unneeded /tmp/toon-tibber-pricing
+    sh /src/scripts/check-arm.sh /tmp/toon-tibber-pricing
+    rc=0; /tmp/toon-tibber-pricing || rc=$?
+    test "$rc" = 2
+    { gcc --version; getconf GNU_LIBC_VERSION; readelf -h -A -l -n -V -d /tmp/toon-tibber-pricing; } > /out/pricing-abi.txt
     cp /tmp/toon-tibber-quarter /out/toon-tibber-quarter
+    cp /tmp/toon-tibber-pricing /out/toon-tibber-pricing
 '
