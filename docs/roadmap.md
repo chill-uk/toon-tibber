@@ -4,10 +4,13 @@
 - [x] Verify signed integer, batch, overwrite and future writes.
 - [x] Check existing logger definitions and ongoing native meter readings.
 - [ ] Verify archive rollover, restart persistence and historical integrity.
-- [ ] Validate quarter-boundary semantics, active export and counter resets.
+- [x] Observe future-labelled incomplete native RRD bins; use UTC end boundaries and conservative grace.
+- [ ] Validate exact meter boundary reporting latency, active export and counter resets on hardware.
 - [x] Implement safe idempotent installer with backup, validation and rollback; host fixtures pass.
-- [ ] Validate the full installer and rollback on Toon 1 with an off-device backup.
-- [ ] Implement lightweight ARM-compatible C backend and host tests.
+- [x] Verify installer application and idempotency on Toon 1; native import logging continues.
+- [ ] Validate rollback and restart persistence on Toon 1.
+- [x] Implement one-shot C quarter-hour aggregation and guarded backfill; host fixtures pass.
+- [ ] Validate ARM build, dry-run energy figures and explicit backfill on Toon 1.
 - [ ] Verify Tibber quarter-hour import/export price access, taxes and contract rules.
 - [ ] Implement reconciliation, missing-data handling and restart recovery.
 - [ ] Build QtQuick-compatible price, usage and financial widgets.

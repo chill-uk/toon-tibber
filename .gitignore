@@ -9,3 +9,5 @@ config.json
 /build/
 /bin/
 /firmware/
+/dist/
+__pycache__/
