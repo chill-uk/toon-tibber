@@ -64,6 +64,13 @@ See [native subscription experiment](native-subscription.md). This separate
 profile adds two short, live cumulative counter archives only; the default
 six-archive installer remains unchanged.
 
+## Optional permanent native counter archives
+
+See [native counter profile](native-counters.md). This separate guarded
+profile adds two cumulative 15-minute archives at matching retention,
+only after the six original archives are verified. No changes to the
+existing six definitions or history.
+
 ## Safety and verification
 
 - Read live and persistent XML; reject discrepancies other than formatting.

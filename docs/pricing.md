@@ -156,8 +156,10 @@ or energy arrive; overlapping recalculations are idempotent and can
 recover partial writes. No cross-archive atomicity; a failure stops and
 may leave earlier batches written. The calculation does not poll raw
 P1, alter native loggers or depend on the EcoFlow integration.
-No daemon or boot service is installed yet. Use a manual bounded replay
-after a restart; the RRD remains the cache. Hardware verification gates
+For older retained Wh and tariff samples, use explicit UTC quarter-aligned
+`--from START_EPOCH --to END_EPOCH` (exclusive end, maximum seven days
+per request). Repeat bounded adjacent ranges as needed. No daemon or boot
+service is installed yet. Use a manual bounded replay after a restart; the RRD remains the cache. Hardware verification gates
 remain before enabling automatic jobs. The energy archive input is the
 existing quarter-hour Wh archive, not the experimental cumulative probe.
 

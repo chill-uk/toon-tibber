@@ -17,6 +17,7 @@ fail() { echo "ERROR: $*" >&2; exit 1; }
 usage() {
     echo 'Usage: sh rrd-install.sh [--dry-run | --apply] [--years 1..10]'
     echo '       sh rrd-install.sh [--dry-run | --apply] --native-probe'
+    echo '       sh rrd-install.sh [--dry-run | --apply] --native-counters [--years 1..10]'
     echo '       sh rrd-install.sh --rollback BACKUP_DIR --confirm-rollback'
 }
 CONFIRM=no
@@ -24,7 +25,8 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --dry-run) [ "$MODE_SET" = no ] || fail 'Conflicting modes'; MODE_SET=yes;;
         --apply) [ "$MODE_SET" = no ] || fail 'Conflicting modes'; MODE=apply; MODE_SET=yes;;
-        --native-probe) PROFILE=native-probe;;
+        --native-probe) [ "$PROFILE" = energy ] || fail 'Conflicting profiles'; PROFILE=native-probe;;
+        --native-counters) [ "$PROFILE" = energy ] || fail 'Conflicting profiles'; PROFILE=native-counters;;
         --years) [ "$#" -ge 2 ] || fail 'Missing years'; YEARS=$2; shift;;
         --rollback) [ "$MODE_SET" = no ] && [ "$#" -ge 2 ] || fail 'Invalid rollback'; MODE=rollback; MODE_SET=yes; BACKUP=$2; shift;;
         --confirm-rollback) CONFIRM=yes;;
@@ -131,7 +133,7 @@ native_device() {
       END { if (count!=1 || !length(value)) exit 1; print value }
     ' "$1"
 }
-probe_definitions() {
+native_definitions() {
     import_device=$(native_device "$1" elec_delivered_) || fail 'Cannot validate native import subscription'
     export_device=$(native_device "$1" elec_received_) || fail 'Cannot validate native export subscription'
     for device in "$import_device" "$export_device"; do
@@ -140,15 +142,20 @@ probe_definitions() {
     done
     [ "$(printf '%s' "$import_device" | tr A-F a-f)" != "$(printf '%s' "$export_device" | tr A-F a-f)" ] ||
         fail 'Import and export share the same device UUID'
-    printf 'native_probe_import bf4eb7ef-41a8-5f27-abf6-f261079d2c34 %s 0\n' "$import_device"
-    printf 'native_probe_export c95100aa-b331-52a3-9cb1-03a2baa45fae %s 0\n' "$export_device"
+    if [ "$PROFILE" = native-probe ]; then
+        printf 'native_probe_import bf4eb7ef-41a8-5f27-abf6-f261079d2c34 %s 0\n' "$import_device"
+        printf 'native_probe_export c95100aa-b331-52a3-9cb1-03a2baa45fae %s 0\n' "$export_device"
+    else
+        printf 'import_counter cb2a7015-cddf-5b65-a0dc-0547e16b5ca6 %s 0\n' "$import_device"
+        printf 'export_counter fc114d61-258d-5d05-9921-a439dd96c0c4 %s 0\n' "$export_device"
+    fi
 }
 # Plan against normalized input; exact existing definition is required.
 plan() {
     input=$1
     : > "$TMP/append"; : > "$TMP/added"; : > "$TMP/all"
-    if [ "$PROFILE" = native-probe ]; then
-        probe_definitions "$input" > "$TMP/definitions"
+    if [ "$PROFILE" != energy ]; then
+        native_definitions "$input" > "$TMP/definitions"
     else
         definitions > "$TMP/definitions"
     fi
@@ -259,7 +266,7 @@ read_live
 if [ "$MODE" = rollback ]; then
     [ -d "$BACKUP" ] && [ -f "$BACKUP/original.xml" ] && [ -f "$BACKUP/candidate.xml" ] && [ -f "$BACKUP/years" ] || fail 'Not an installer backup'
     if [ -f "$BACKUP/profile" ]; then PROFILE=$(cat "$BACKUP/profile"); fi
-    case "$PROFILE" in energy|native-probe) ;; *) fail 'Invalid backup profile';; esac
+    case "$PROFILE" in energy|native-probe|native-counters) ;; *) fail 'Invalid backup profile';; esac
     YEARS=$(cat "$BACKUP/years")
     case "$YEARS" in 1|2|3|4|5|6|7|8|9|10) ;; *) fail 'Invalid backup retention';; esac
     normalize "$BACKUP/original.xml" "$TMP/original.norm"
@@ -288,6 +295,15 @@ if [ "$MODE" = rollback ]; then
     exit 0
 fi
 
+# Permanent counter coverage is separate from calculated Wh; require the
+# existing production schema at exactly the same retention before adding it.
+if [ "$PROFILE" = native-counters ]; then
+    PROFILE=energy
+    plan "$TMP/live.norm"
+    [ ! -s "$TMP/added" ] || fail 'Install all six production loggers at the requested retention first'
+    check_project "$TMP/all"
+    PROFILE=native-counters
+fi
 plan "$TMP/live.norm"
 new_bytes=0
 while read -r name uuid bins rra; do
@@ -304,6 +320,8 @@ if [ ! -s "$TMP/added" ]; then
     check_project "$TMP/all"
     if [ "$PROFILE" = native-probe ]; then
         echo 'Both native probe loggers already installed and verified; no changes.'
+    elif [ "$PROFILE" = native-counters ]; then
+        echo 'Both native counter loggers already installed and verified; no changes.'
     else
         echo 'All six loggers already installed and verified; no changes.'
     fi
@@ -314,7 +332,7 @@ check_project "$TMP/existing"
 bytes_kib=$(((new_bytes + 1023) / 1024))
 backup_size=$(backup_kib)
 needed=$((8192 + bytes_kib + backup_size + 256))
-if [ "$PROFILE" = native-probe ]; then
+if [ "$PROFILE" != energy ]; then
     # Reserve room for an additional full snapshot if the probe must be
     # rolled back immediately. Existing off-device backup still required.
     needed=$((needed + backup_size + bytes_kib + 256))
@@ -324,7 +342,7 @@ free_check "$RRD" "$needed"
 free_check "$ROOT" "$needed"
 if [ -d "$BASE" ]; then free_check "$BASE" "$needed"; fi
 echo "New archive payload: $new_bytes bytes; required free space: $needed KiB (includes backup and 8 MiB reserve)"
-if [ "$PROFILE" = native-probe ]; then echo 'Probe budget also reserves room for a rollback snapshot.'; fi
+if [ "$PROFILE" != energy ]; then echo 'Native subscription budget also reserves room for a rollback snapshot.'; fi
 if [ "$MODE" = dry ]; then echo 'Dry run: no persistent changes and no POST.'; exit 0; fi
 BACKUP=$(mktemp -d "$BASE/install.XXXXXX") || fail 'Cannot create install backup'
 cp "$TMP/live.xml" "$BACKUP/original.xml"

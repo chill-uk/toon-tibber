@@ -21,7 +21,7 @@
   interval starts. Behavior on resets, gaps and active export still needs
   independent validation.
 
-Initial hardware probe registration and automatically populated cumulative samples matched both native counters without changing the RRD PID. Continued updates, active export, exact boundary behavior and restart recovery remain open.
+Initial hardware probe registration and automatically populated cumulative samples matched both native counters without changing the RRD PID. A subsequent probe read matched the native import values at all four shared five-minute boundaries. Active export, native 15-minute boundary behavior and restart recovery remain open. See [permanent counter profile](native-counters.md).
 
 No firmware binaries, household identifiers or meter history are distributed.
 

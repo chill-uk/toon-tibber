@@ -92,10 +92,10 @@ static int64_t value(const struct archive *a, int64_t t) {
     }
     return -1;
 }
-static int64_t delta(const struct archive *a, int64_t start) {
+static int64_t delta(const struct archive *a, int64_t start, int step_length) {
     int64_t initial = value(a, start), last = initial;
     if (initial < 0) return -1;
-    for (int step = STEP; step <= QUARTER; step += STEP) {
+    for (int step = step_length; step <= QUARTER; step += step_length) {
         int64_t v = value(a, start + step);
         if (v < 0 || v < last) return -1; /* gap/reset/wrap */
         last = v;
@@ -125,31 +125,61 @@ int main(int argc, char **argv) {
         }
         return ferror(stdout) ? 1 : 0;
     }
-    int64_t now, days;
-    if ((argc != 5 && argc != 6) || !argnum(argv[3], &now) || !argnum(argv[4], &days) ||
-        now < 2 * DAY * 7 || now > INT64_C(4102444800) || days < 1 || days > 7) {
-        fputs("Usage: toon-tibber-quarter IMPORT.json EXPORT.json NOW_EPOCH DAYS(1..7) [START_EPOCH]\n", stderr);
-        return 2;
+    int64_t now, days, start, end;
+    int step_length=STEP;
+    const char *infile, *outfile;
+    if (argc==7 && !strcmp(argv[1],"--counters")) {
+        infile=argv[2]; outfile=argv[3]; step_length=QUARTER;
+        if (!argnum(argv[4],&now) || !argnum(argv[5],&start) ||
+            !argnum(argv[6],&end) || now<INT64_C(1577836800) ||
+            now>=INT32_MAX || start<INT64_C(1577836800) || start%QUARTER ||
+            end%QUARTER || end<=start || end>(now-GRACE)/QUARTER*QUARTER ||
+            end-start>7*DAY) {
+            fputs("Invalid native counter window (max seven days per request)\n",stderr);
+            return 2;
+        }
+    } else {
+        if ((argc != 5 && argc != 6) || !argnum(argv[3], &now) || !argnum(argv[4], &days) ||
+            now < 2 * DAY * 7 || now > INT64_C(4102444800) || days < 1 || days > 7) {
+            fputs("Usage: toon-tibber-quarter IMPORT.json EXPORT.json NOW_EPOCH DAYS(1..7) [START_EPOCH]\n"
+                  "       toon-tibber-quarter --counters IMPORT.json EXPORT.json NOW_EPOCH START_EPOCH END_EPOCH\n", stderr);
+            return 2;
+        }
+        infile=argv[1]; outfile=argv[2];
+        end = (now - GRACE) / QUARTER * QUARTER;
+        start = ((now - days * DAY + QUARTER - 1) / QUARTER) * QUARTER;
+        if (argc == 6) {
+            int64_t requested;
+            if (!argnum(argv[5], &requested) || requested % QUARTER ||
+                requested < start || requested > end) {
+                fputs("Invalid requested start boundary\n", stderr);
+                return 2;
+            }
+            start = requested;
+        }
     }
-    if (!load(argv[1], &imports) || !load(argv[2], &exports)) {
+    if (!load(infile, &imports) || !load(outfile, &exports)) {
         fputs("Invalid native RRD response; no output\n", stderr);
         return 1;
     }
-    /* Treat labels as bin ends. Grace excludes current/just-closed bins. */
-    int64_t end = (now - GRACE) / QUARTER * QUARTER;
-    int64_t start = ((now - days * DAY + QUARTER - 1) / QUARTER) * QUARTER;
-    if (argc == 6) {
-        int64_t requested;
-        if (!argnum(argv[5], &requested) || requested % QUARTER ||
-            requested < start || requested > end) {
-            fputs("Invalid requested start boundary\n", stderr);
-            return 2;
+    if (step_length==QUARTER) {
+        /* Accept absent/null boundaries as missing, not zero. Reject a
+           response with off-grid or out-of-request samples rather than
+           accidentally treating a different RRA as a native quarter. */
+        const struct archive *a[2]={&imports,&exports};
+        for (int j=0;j<2;j++) {
+            for (size_t i=0;i<a[j]->n;i++) {
+                int64_t t=a[j]->p[i].t;
+                if (t%QUARTER || t<start || t>end) {
+                    fputs("Unexpected native counter range\n",stderr); return 1;
+                }
+            }
         }
-        start = requested;
     }
+    /* Treat labels as bin ends. Grace excludes current/just-closed bins. */
     puts("start_epoch,end_epoch,import_wh,export_wh");
     for (; start < end; start += QUARTER) {
-        int64_t in = delta(&imports, start), out = delta(&exports, start);
+        int64_t in = delta(&imports, start, step_length), out = delta(&exports, start, step_length);
         printf("%" PRId64 ",%" PRId64 ",", start, start + QUARTER);
         if (in >= 0) printf("%" PRId64, in);
         putchar(',');

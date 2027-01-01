@@ -201,6 +201,20 @@ else:
             self.assertEqual(r.returncode,0,r.stderr)
             self.assertEqual(json.loads((base/"tibber_import_cost").read_text()),{str(START):234567})
             self.assertEqual(json.loads((base/"tibber_export_revenue").read_text()),{str(START):51728})
+            # Reconcile a completed older quarter using only archived
+            # price and energy data (no live API request).
+            old=START-20*86400
+            for name,value in [("import_energy",10),("export_energy",4),("import_price",100000),("export_price",-50000)]:
+                path=base/("tibber_"+name)
+                saved=json.loads(path.read_text())
+                saved[str(old)]=value
+                path.write_text(json.dumps(saved))
+            r=run("settle-costs.sh","--from",str(old),"--to",str(old+900),"--apply")
+            self.assertEqual(r.returncode,0,r.stderr)
+            self.assertEqual(json.loads((base/"tibber_import_cost").read_text())[str(old)],1000)
+            self.assertEqual(json.loads((base/"tibber_export_revenue").read_text())[str(old)],-200)
+            r=run("settle-costs.sh","--from",str(old),"--to",str(NOW))
+            self.assertNotEqual(r.returncode,0)
             writes=(base/"writes").read_text()
             r=run("settle-costs.sh","--days","1","--apply")
             self.assertEqual(r.returncode,0,r.stderr); self.assertEqual((base/"writes").read_text(),writes)

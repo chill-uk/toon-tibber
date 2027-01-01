@@ -84,6 +84,13 @@ there is no cross-archive atomicity. Physical persistence still needs
 hardware validation. The first implementation successfully backfilled
 a seven-day window on Toon 1.
 
+## Optional native counter source
+
+After permanent archive registration and live validation, opt in with
+`--source counters`. See [native counter profile](native-counters.md) for
+exact commands, fill-only conflict handling and explicit historical ranges.
+The default source and existing scheduler remain unchanged.
+
 ## Incremental scheduler
 
 Copy `scripts/energy-service.sh` alongside the collector, installer and
