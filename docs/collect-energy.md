@@ -4,7 +4,7 @@ The native P1 aggregate counters remain managed by Toon. This one-shot
 collector reads `elec_delivered_` and `elec_received_`, computes completed
 quarter-hour Wh and can backfill the two dedicated Tibber energy archives.
 It does not read or control EcoFlow, reconfigure the native logger, fetch
-prices or write costs. Automatic scheduling is not implemented yet.
+prices or write costs. The optional scheduler is described below.
 
 ## Observations and assumptions
 
@@ -44,8 +44,7 @@ sh scripts/build-toon1.sh
 
 The build produces `dist/toon1/toon-tibber-quarter` and an ABI report.
 It checks ELF32 ARM, soft-float loader, glibc and kernel baseline.
-The ARM build needs to be executed and smoke-tested separately; the
-initial implementation's host tests do not establish device compatibility.
+The initial ARM collector has run on Toon 1; each new build still needs a device smoke test.
 
 Copy the binary, `scripts/collect-energy.sh`, and `scripts/rrd-install.sh`
 into the same directory on Toon. For example, after a successful transfer
@@ -75,12 +74,55 @@ parsed and all batches planned before writes begin. Small batches of up
 to twelve values are written only to `tibber_import_energy` and
 `tibber_export_energy` via the confirmed local RRD API. Missing values
 are not written; an existing value is not erased by a missing source.
-Re-running with overlapping intervals overwrites the same keys rather
-than adding energy. A failure can leave partial batches; there is no
-cross-archive atomicity. Acknowledgements are checked, but independent
-readback and physical persistence still need hardware validation.
-Do not schedule recurring full-week backfills: a later service will
-reconcile only a short rolling window and recover downtime explicitly.
+Bounded reads use the verified native API convention (from,to]; one bin
+is subtracted from the lower bound to include the first desired key.
+Before writing, both destination ranges are strictly validated, then only
+changed valid values are written. After writing, destination readback
+must match all valid source values. Overlapping scans never add energy or
+erase stored values for missing input. A failure can leave partial batches;
+there is no cross-archive atomicity. Physical persistence still needs
+hardware validation. The first implementation successfully backfilled
+a seven-day window on Toon 1.
+
+## Incremental scheduler
+
+Copy `scripts/energy-service.sh` alongside the collector, installer and
+new binary. A one-shot audit with no checkpoint starts with the seven-day
+native window. It first compares every valid candidate against existing
+Tibber samples and writes only differences:
+
+```sh
+sh /tmp/energy-service.sh --once --apply --years 5
+```
+
+It creates `/mnt/data/tsc/toon-tibber/energy.checkpoint` only after a
+successful readback or a range already matching all valid source values.
+The checkpoint records the **end of the last verified scan**, not a claim
+that every source slot was available. Missing values remain missing.
+
+After successful one-shot validation, run the scheduler in the foreground:
+
+```sh
+sh /tmp/energy-service.sh --run --apply --years 5
+```
+
+It checks the clock every 60 seconds, scans only after another quarter has
+closed and the two-minute grace elapsed, and overlaps the last hour
+(plus any downtime) with the next scan. It retries failures by reading the
+stored data first, not by blindly replaying writes. The initial scan is
+clipped to a maximum of seven days; downtime beyond that window cannot
+be recovered. Older missing slots can be audited manually within native
+retention. A backwards clock defers collection; malformed state stops
+checkpoint advancement. The shell scheduling layer currently supports
+UTC epochs from 2020 until the 32-bit 2038 limit.
+
+The foreground scheduler has a volatile service lock and uses the
+installer lock per write transaction. Abrupt termination may leave a
+stale lock; inspect the process and active transaction before manually
+removing it. Stop via Ctrl-C in the foreground. Boot registration, proper
+init lifecycle and on-device restart recovery remain follow-up work;
+this step does not modify native startup files. Do not run a recurring
+full-week job alongside the scheduler.
 
 ## Host fixtures
 

@@ -113,10 +113,22 @@ static int argnum(const char *s, int64_t *v) {
     return 1;
 }
 int main(int argc, char **argv) {
+    if (argc == 3 && !strcmp(argv[1], "--dump")) {
+        if (!load(argv[2], &imports)) {
+            fputs("Invalid RRD readback response\n", stderr);
+            return 1;
+        }
+        for (size_t i = 0; i < imports.n; i++) {
+            printf("%" PRId64 ",", imports.p[i].t);
+            if (imports.p[i].wh >= 0) printf("%" PRId64, imports.p[i].wh);
+            putchar('\n');
+        }
+        return ferror(stdout) ? 1 : 0;
+    }
     int64_t now, days;
-    if (argc != 5 || !argnum(argv[3], &now) || !argnum(argv[4], &days) ||
+    if ((argc != 5 && argc != 6) || !argnum(argv[3], &now) || !argnum(argv[4], &days) ||
         now < 2 * DAY * 7 || now > INT64_C(4102444800) || days < 1 || days > 7) {
-        fputs("Usage: toon-tibber-quarter IMPORT.json EXPORT.json NOW_EPOCH DAYS(1..7)\n", stderr);
+        fputs("Usage: toon-tibber-quarter IMPORT.json EXPORT.json NOW_EPOCH DAYS(1..7) [START_EPOCH]\n", stderr);
         return 2;
     }
     if (!load(argv[1], &imports) || !load(argv[2], &exports)) {
@@ -126,6 +138,15 @@ int main(int argc, char **argv) {
     /* Treat labels as bin ends. Grace excludes current/just-closed bins. */
     int64_t end = (now - GRACE) / QUARTER * QUARTER;
     int64_t start = ((now - days * DAY + QUARTER - 1) / QUARTER) * QUARTER;
+    if (argc == 6) {
+        int64_t requested;
+        if (!argnum(argv[5], &requested) || requested % QUARTER ||
+            requested < start || requested > end) {
+            fputs("Invalid requested start boundary\n", stderr);
+            return 2;
+        }
+        start = requested;
+    }
     puts("start_epoch,end_epoch,import_wh,export_wh");
     for (; start < end; start += QUARTER) {
         int64_t in = delta(&imports, start), out = delta(&exports, start);

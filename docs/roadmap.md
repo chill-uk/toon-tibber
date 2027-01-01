@@ -10,7 +10,9 @@
 - [x] Verify installer application and idempotency on Toon 1; native import logging continues.
 - [ ] Validate rollback and restart persistence on Toon 1.
 - [x] Implement one-shot C quarter-hour aggregation and guarded backfill; host fixtures pass.
-- [ ] Validate ARM build, dry-run energy figures and explicit backfill on Toon 1.
+- [x] Validate initial ARM build, dry-run energy figures, explicit backfill and sampled readback on Toon 1.
+- [x] Implement bounded incremental collection, write-diff/readback and checkpoint scheduler with host tests.
+- [ ] Validate updated collector/scheduler on Toon 1 and register boot service.
 - [ ] Verify Tibber quarter-hour import/export price access, taxes and contract rules.
 - [ ] Implement reconciliation, missing-data handling and restart recovery.
 - [ ] Build QtQuick-compatible price, usage and financial widgets.

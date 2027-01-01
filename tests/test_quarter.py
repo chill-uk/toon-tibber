@@ -77,9 +77,21 @@ class QuarterTests(unittest.TestCase):
             (mock/"curl").write_text("""#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
+from urllib.parse import urlparse, parse_qs
 args=sys.argv[1:]
+root=Path(os.environ["TOON_DATA_ROOT"])
 if "getRrdData" in args[-1]:
-    series={str(1800000000+i*300):i*25 for i in range(4)}
+    q=parse_qs(urlparse(args[-1]).query)
+    logger=q["loggerName"][0]
+    start,end=int(q["from"][0]),int(q["to"][0])
+    if logger.startswith("elec_"):
+        series={str(1800000000+i*300):i*25 for i in range(4) if start<1800000000+i*300<=end}
+    else:
+        path=root/logger
+        saved=json.loads(path.read_text()) if path.exists() else {}
+        series={str(t):saved.get(str(t)) for t in range(start+900,end+1,900)}
+        if os.environ.get("BAD_READBACK") and saved:
+            series["1800000000"]=999
     print(json.dumps(series))
 else:
     assert "action=setRrdData" in args and "rra=15min" in args
@@ -87,6 +99,10 @@ else:
     payload=next(a for a in args if a.startswith("samples="))
     with (Path(os.environ["TOON_DATA_ROOT"])/"writes").open("a") as f:
         print(target,payload,file=f)
+    path=root/target.split("=",1)[1]
+    saved=json.loads(path.read_text()) if path.exists() else {}
+    saved.update(json.loads(payload.split("=",1)[1]))
+    path.write_text(json.dumps(saved))
     print('{"result":"ok"}')
 """)
             for p in mock.iterdir(): p.chmod(0o755)
@@ -103,6 +119,15 @@ else:
                 'loggerName=tibber_import_energy samples={"1800000000":75}',
                 'loggerName=tibber_export_energy samples={"1800000000":75}'])
             self.assertFalse((root/"tsc/toon-tibber/rrd-install.lock").exists())
+            second=subprocess.run(["sh",str(script),"--apply","--days","1"],env=env,text=True,capture_output=True)
+            self.assertEqual(second.returncode,0,second.stderr)
+            self.assertEqual((root/"writes").read_text().splitlines(),writes)
+            self.assertIn("Verified through epoch",second.stdout)
+            self.assertEqual(second.stdout.count("no changed valid samples"),2)
+            bad=subprocess.run(["sh",str(script),"--apply","--days","1"],env=dict(env,BAD_READBACK="1"),text=True,capture_output=True)
+            self.assertNotEqual(bad.returncode,0)
+            self.assertIn("Readback mismatch",bad.stderr)
+
     def test_dst_independent_utc(self):
         a=self.series([1,2,3,4])
         # Slot labels are raw UTC seconds; local timezone never enters the engine.

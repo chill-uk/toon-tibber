@@ -4,7 +4,7 @@ Experimental dynamic electricity accounting for rooted Toon thermostats, initial
 
 ## Status
 
-Proof of concept: live custom logger registration, signed integer writes, batch updates and future quarter-hour prices verified on Toon 1. The RRD installer has been verified on rooted Toon 1, including idempotency and continued native logging. The quarter-hour energy collector is implemented and host fixture-tested; ARM build and live collection are pending. Tibber price access and QML widgets are not implemented. Toon 2 compatibility is untested.
+Proof of concept: live custom logger registration, signed integer writes, batch updates and future quarter-hour prices verified on Toon 1. The RRD installer has been verified on rooted Toon 1, including idempotency and continued native logging. The initial ARM quarter-hour collector, native readback and seven-day backfill are verified on Toon 1. Incremental collection, automatic readback and checkpoint scheduling are host fixture-tested; updated hardware validation is pending. Tibber price access and QML widgets are not implemented. Toon 2 compatibility is untested.
 
 ## Goals
 
