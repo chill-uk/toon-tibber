@@ -1,9 +1,8 @@
 # Native RRD installer
 
-Status: host fixture-tested, not yet deployed to a thermostat. The registration
-protocol was previously verified on rooted Toon 1; full installation, restart,
-rollover and historical integrity on hardware remain release gates. Toon 2 is
-untested.
+Status: the six-archive installer has been verified on rooted Toon 1.
+Restart, rollback, rollover and comprehensive historical integrity on hardware
+remain release gates. Toon 2 is untested.
 
 ## Requirements
 
@@ -58,6 +57,12 @@ are included in each price archive's configured bin count. Default raw
 allocation is 4,217,920 bytes (~4.02 MiB), excluding metadata. UUIDv5 values
 are deterministic and unique to the project; the six virtual device UUIDs
 are intentionally unbound. No native P1 sources are reassigned.
+
+## Optional native subscription probe
+
+See [native subscription experiment](native-subscription.md). This separate
+profile adds two short, live cumulative counter archives only; the default
+six-archive installer remains unchanged.
 
 ## Safety and verification
 

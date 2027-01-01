@@ -12,7 +12,11 @@
 - [x] Implement one-shot C quarter-hour aggregation and guarded backfill; host fixtures pass.
 - [x] Validate initial ARM build, dry-run energy figures, explicit backfill and sampled readback on Toon 1.
 - [x] Implement bounded incremental collection, write-diff/readback and checkpoint scheduler with host tests.
-- [ ] Validate updated collector/scheduler on Toon 1 and register boot service.
+- [ ] Validate updated collector/scheduler on Toon 1 (paused pending native subscription experiment).
+- [x] Verify native query-time quarter-hour difference resampling with a leading interval.
+- [x] Implement guarded short native subscription probe; host fixtures pass.
+- [ ] Verify parallel native listener fan-out on Toon 1, active export and restart.
+- [ ] Decide permanent storage and boot service after the probe.
 - [ ] Verify Tibber quarter-hour import/export price access, taxes and contract rules.
 - [ ] Implement reconciliation, missing-data handling and restart recovery.
 - [ ] Build QtQuick-compatible price, usage and financial widgets.

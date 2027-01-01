@@ -14,6 +14,20 @@ NATIVE = """<Config packageRevision="235">
  <name>elec_delivered_</name><sampleType>integer</sampleType>
  <rra><name>5minweek</name><bins>10</bins></rra></rrdLogger>
 </Config>"""
+# Synthetic bindings (not real household UUIDs).
+PROBE_NATIVE = """<Config packageRevision="235"><sysConfig><locale>en_GB</locale></sysConfig>
+<rrdLogger><package>hcb_rrd</package><uuid>fixture-native</uuid>
+<name>elec_delivered_</name><internalAddress>elec_delivered_</internalAddress>
+<deviceUuid>aaaaaaaa-1111-4111-8111-111111111111</deviceUuid>
+<deviceVar>CurrentElectricityQuantity</deviceVar><deviceSvc>ElectricityQuantityMeter</deviceSvc>
+<sampleType>integer</sampleType><rra><binLength>300</binLength><bins>2016</bins>
+<consolidator>last</consolidator><name>5minweek</name></rra></rrdLogger>
+<rrdLogger><package>hcb_rrd</package><uuid>fixture-export</uuid>
+<name>elec_received_</name><internalAddress>elec_received_</internalAddress>
+<deviceUuid>bbbbbbbb-2222-4222-8222-222222222222</deviceUuid>
+<deviceVar>CurrentElectricityQuantity</deviceVar><deviceSvc>ElectricityQuantityMeter</deviceSvc>
+<sampleType>integer</sampleType><rra><binLength>300</binLength><bins>2016</bins>
+<consolidator>last</consolidator><name>5minweek</name></rra></rrdLogger></Config>"""
 MOCK = r'''#!/usr/bin/env python3
 import os, sys, json, pathlib, xml.etree.ElementTree as E
 root=pathlib.Path(os.environ["TOON_DATA_ROOT"])
@@ -188,6 +202,56 @@ class Installer(unittest.TestCase):
         lock.mkdir(parents=True)
         self.run_installer("--apply",ok=False)
         self.assertTrue(lock.exists())
+        self.assertEqual(self.posts(),0)
+    def test_native_probe_dry_and_missing_binding(self):
+        self.run_installer("--native-probe",ok=False)
+        self.set_config(PROBE_NATIVE)
+        out=self.run_installer("--native-probe","--dry-run")
+        self.assertIn("480 bytes",out)
+        self.assertIn("1minprobe",out)
+        self.assertEqual(self.posts(),0)
+        self.assertFalse((self.root/"tsc").exists())
+    def test_native_probe_apply_idempotency_rollback_preserves_production(self):
+        self.set_config(PROBE_NATIVE)
+        self.run_installer("--apply","--years","1")
+        baseline=self.live.read_text()
+        # A previously populated production archive must survive the probe.
+        energy=self.rrd/"37990087-3dbc-57a9-832f-5a594cfedc2f-15min.rra"
+        energy.write_bytes(b"\x01"+energy.read_bytes()[1:])
+        before=energy.read_bytes()
+        self.run_installer("--native-probe","--apply")
+        loggers=ET.parse(self.live).getroot().findall("rrdLogger")
+        self.assertEqual(len(loggers),10)
+        for logger, native in zip(loggers[-2:],loggers[:2]):
+            self.assertEqual(logger.findtext("deviceUuid"),native.findtext("deviceUuid"))
+            self.assertEqual(logger.findtext("deviceVar"),native.findtext("deviceVar"))
+            a=logger.find("rra")
+            self.assertEqual(a.findtext("bins"),"60")
+            self.assertEqual(a.findtext("binLength"),"60")
+            self.assertEqual(a.findtext("consolidator"),"last")
+            self.assertEqual(a.findtext("name"),"1minprobe")
+        self.assertEqual(energy.read_bytes(),before)
+        self.run_installer("--native-probe","--apply")
+        self.assertEqual(self.posts(),2)
+        self.run_installer("--apply","--years","1")
+        self.assertEqual(self.posts(),2)
+        backup=next(p for p in (self.root/"tsc/toon-tibber").glob("install.*") if (p/"profile").read_text().strip()=="native-probe")
+        self.run_installer("--rollback",str(backup),"--confirm-rollback")
+        self.assertEqual(self.live.read_text(),baseline)
+        self.assertEqual(energy.read_bytes(),before)
+        self.assertEqual(self.posts(),3)
+    def test_native_probe_refuses_shared_source(self):
+        self.set_config(PROBE_NATIVE.replace("bbbbbbbb-2222-4222-8222-222222222222","aaaaaaaa-1111-4111-8111-111111111111"))
+        self.run_installer("--native-probe","--apply",ok=False)
+        self.assertEqual(self.posts(),0)
+    def test_native_probe_refuses_bad_source_schema(self):
+        self.set_config(PROBE_NATIVE.replace("CurrentElectricityQuantity","UnknownVariable"))
+        self.run_installer("--native-probe","--apply",ok=False)
+        self.assertEqual(self.posts(),0)
+    def test_native_probe_refuses_orphan(self):
+        self.set_config(PROBE_NATIVE)
+        (self.rrd/"bf4eb7ef-41a8-5f27-abf6-f261079d2c34-1minprobe.rra").touch()
+        self.run_installer("--native-probe","--apply",ok=False)
         self.assertEqual(self.posts(),0)
     def test_bad_retention(self):
         self.run_installer("--years","0",ok=False)
