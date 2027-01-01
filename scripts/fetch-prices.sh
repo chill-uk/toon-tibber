@@ -36,7 +36,16 @@ if [ -n "$JSON" ]; then
     [ -f "$JSON" ] || fail 'Response file not found'
 else
     [ -f "$TOKEN_FILE" ] && [ ! -L "$TOKEN_FILE" ] || fail 'Missing or symlinked token file'
-    case "$(stat -c '%a:%u' "$TOKEN_FILE")" in "600:$(id -u)"|"400:$(id -u)") ;; *) fail 'Token file must be owned by current user with mode 600 or 400';; esac
+    # Toon 1 BusyBox has ls but may not have the stat applet. Use numeric
+    # owner and strict regular-file permissions; reject ambiguous listings.
+    owner=$(id -u) || fail 'Cannot determine current user'
+    case "$owner" in ''|*[!0-9]*) fail 'Invalid user ID';; esac
+    metadata=$(ls -ldn -- "$TOKEN_FILE") || fail 'Cannot inspect token file'
+    printf '%s\n' "$metadata" | awk -v owner="$owner" '
+        NR==1 && ($1=="-rw-------" || $1=="-r--------") &&
+            ("x" $3)==("x" owner) {valid=1}
+        END {if (NR!=1 || !valid) exit 1}
+    ' || fail 'Token file must be owned by current user with mode 600 or 400'
     [ "$(wc -c < "$TOKEN_FILE")" -le 16384 ] || fail 'Token file too large'
     unset TOKEN
     TOKEN=$(cat "$TOKEN_FILE")

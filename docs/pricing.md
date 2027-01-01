@@ -62,7 +62,8 @@ terminal echo on exit and does not put the token into command history:
 ```
 
 The wrapper requires a regular, non-symlink token file owned by the current
-user with mode 600 or 400. Override its path with `--token-file PATH`.
+user with mode 600 or 400. The permission check uses numeric BusyBox
+`ls -ldn` output (no `stat` applet required). Override its path with `--token-file PATH`.
 The file is plaintext and must remain private; root can read it. The header
 is passed to curl over stdin, not an external process argument, and TLS
 certificate checks remain enabled. Do not execute it with shell tracing.

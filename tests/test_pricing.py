@@ -123,6 +123,7 @@ class PricingTests(unittest.TestCase):
             (base/"tsc/toon-tibber").mkdir(parents=True)
             mock=base/"bin"; mock.mkdir()
             (mock/"date").write_text(f"#!/bin/sh\necho {NOW}\n")
+            (mock/"stat").write_text("#!/bin/sh\necho stat-unavailable >&2\nexit 127\n")
             (mock/"curl").write_text("""#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
@@ -211,6 +212,18 @@ else:
             r=run("fetch-prices.sh")
             self.assertNotEqual(r.returncode,0); self.assertIn("mode 600",r.stderr)
             self.assertNotIn("fake.fixture.token",r.stderr)
+            token.chmod(0o400)
+            r=run("fetch-prices.sh")
+            self.assertEqual(r.returncode,0,r.stderr)
+            symlink=token.with_name("token-link")
+            symlink.symlink_to(token)
+            r=run("fetch-prices.sh","--token-file",str(symlink))
+            self.assertNotEqual(r.returncode,0); self.assertIn("symlinked",r.stderr)
+            # Simulate another numeric owner, independently of the test host UID.
+            (mock/"ls").write_text(f"#!/bin/sh\necho '-r-------- 1 {os.getuid()+1} 0 20 Jan 1 00:00 token'\n")
+            (mock/"ls").chmod(0o755)
+            r=run("fetch-prices.sh")
+            self.assertNotEqual(r.returncode,0); self.assertIn("mode 600",r.stderr)
 
 if __name__=="__main__":
     unittest.main()
