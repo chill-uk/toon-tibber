@@ -5,7 +5,8 @@
 - [x] Check existing logger definitions and ongoing native meter readings.
 - [ ] Verify archive rollover, restart persistence and historical integrity.
 - [ ] Validate quarter-boundary semantics, active export and counter resets.
-- [ ] Implement safe idempotent installer with backup, validation and rollback.
+- [x] Implement safe idempotent installer with backup, validation and rollback; host fixtures pass.
+- [ ] Validate the full installer and rollback on Toon 1 with an off-device backup.
 - [ ] Implement lightweight ARM-compatible C backend and host tests.
 - [ ] Verify Tibber quarter-hour import/export price access, taxes and contract rules.
 - [ ] Implement reconciliation, missing-data handling and restart recovery.

@@ -4,7 +4,7 @@ Experimental dynamic electricity accounting for rooted Toon thermostats, initial
 
 ## Status
 
-Proof of concept: live custom logger registration, signed integer writes, batch updates and future quarter-hour prices verified on Toon 1. Production backend, installer and QML widgets are not implemented. Toon 2 compatibility is untested.
+Proof of concept: live custom logger registration, signed integer writes, batch updates and future quarter-hour prices verified on Toon 1. The RRD installer is implemented and host fixture-tested; on-device installation is not yet validated. The production backend and QML widgets are not implemented. Toon 2 compatibility is untested.
 
 ## Goals
 
@@ -13,6 +13,6 @@ Proof of concept: live custom logger registration, signed integer writes, batch 
 - Preserve native electricity, gas, solar and thermostat history.
 - Lightweight C backend and native QML interface.
 
-See [architecture](docs/architecture.md), [native RRD findings](docs/native-rrd.md) and [roadmap](docs/roadmap.md).
+See [installer instructions](docs/install-rrd.md), [architecture](docs/architecture.md), [native RRD findings](docs/native-rrd.md) and [roadmap](docs/roadmap.md).
 
 Do not deploy experimental configuration writes without a verified backup. No proprietary firmware, personal meter data or credentials are distributed.
