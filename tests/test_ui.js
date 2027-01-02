@@ -151,3 +151,21 @@ try {
     assert.equal(actual.yearTotal.net,actual.yearTotal.expected*250000);
 } finally { fs.rmSync(summaryTmp,{recursive:true,force:true}); }
 console.log("Monthly and yearly summary model fixtures passed");
+const demoTmp=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"tibber-native-demo-"));
+try {
+    const bundle=path.join(demoTmp,"demo.tar.gz");
+    cp.execFileSync("python3",[path.join(root,"tools/build-ui-demo.py"),"--output",bundle]);
+    cp.execFileSync("tar",["-xzf",bundle,"-C",demoTmp]);
+    const staged=path.join(demoTmp,"toon-tibber-ui-demo","tibber");
+    const D=vm.createContext({});
+    vm.runInContext(fs.readFileSync(path.join(staged,"DemoData.js"),"utf8"),D);
+    const demo=M.decode(D.snapshot(),D.now);
+    assert.equal(demo.ok,true);
+    assert.equal(demo.demo,true);
+    assert.equal(demo.days.length,3);
+    const summary=M.summaryDecode(D.summary(),D.now);
+    assert.equal(summary.ok,true);
+    assert.equal(summary.yearTotal.net!==null,true);
+    assert.equal(summary.yearTotal.expected,demo.days[0].totals.expected+demo.days[1].totals.expected);
+} finally { fs.rmSync(demoTmp,{recursive:true,force:true}); }
+console.log("Frozen demo snapshot and summary decode passed");

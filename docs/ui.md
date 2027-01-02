@@ -26,6 +26,8 @@ QML or assets are included; the thumbnail is an original small PNG.
   Prior-year navigation, full five-year history browsing and configuration
   controls remain future work; the bounded snapshots are not databases.
 
+For a deliberately isolated physical Toon 1 trial see [UI demo package](ui-demo.md).
+
 ## Desktop preview (no thermostat)
 Requires Python 3.9+ with time zone data (Europe/Amsterdam), and a host
 Qt 5 Quick runtime with the qmlscene command. On Ubuntu, e.g.:
