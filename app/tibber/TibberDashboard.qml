@@ -9,6 +9,7 @@ Rectangle {
     property int dayOffset: 0
     property int selected: -1
     property bool exportRate: false
+    property bool detailsOpen: false
     property string viewMode: "prices"
     property int dayIndex: model.ok ? model.todayIndex+dayOffset : -1
     property var day: dayIndex>=0 && dayIndex<model.days.length ? model.days[dayIndex] : null
@@ -21,8 +22,8 @@ Rectangle {
     property color importColor: dim ? "#7dc3f0" : "#257bb2"
     property color exportColor: dim ? "#65d1c5" : "#087e80"
     color: dim ? "#1d2931" : "#ffffff"
-    function navigate(offset) { dayOffset=offset; selected=-1 }
-    function selectView(mode) { viewMode=mode; exportRate=false }
+    function navigate(offset) { dayOffset=offset; selected=-1; detailsOpen=false }
+    function selectView(mode) { viewMode=mode; exportRate=false; detailsOpen=false }
     function totalText(m, formatter) { return formatter(m ? m.value : null) }
     function metricDetail(m, formatter) {
         if (!m || !day || !day.totals.expected) return "No completed data"
@@ -36,7 +37,7 @@ Rectangle {
     Column {
         id: daily
         visible: !root.summaryMode
-        anchors.fill: parent; anchors.margins: 8; spacing: 4
+        anchors.fill: parent; anchors.margins: 12; spacing: 6
         Row {
             width: parent.width; height: 32; spacing: 5
             Item {
@@ -79,22 +80,22 @@ Rectangle {
             }
         }
         Row {
-            width:parent.width; height:64; spacing:6
+            width:parent.width; height:72; spacing:6
             Repeater {
-                model:["Imported","Exported","Net cost"]
+                model:root.viewMode==="prices" ? ["Import rate","Export rate","Net cost"] : ["Imported","Exported","Net cost"]
                 Rectangle {
-                    width:(daily.width-12)/3; height:64; radius:4; color:root.panel
+                    width:(daily.width-12)/3; height:72; radius:0; color:"transparent"
                     property var t:root.day?root.day.totals:null
                     Column {
                         anchors.fill:parent; anchors.margins:6; spacing:0
                         Text { text:modelData; font.pixelSize:12; font.bold:false; color:root.muted }
                         Text {
-                            text:index===0?root.energyTotal(t?t.importWh:null):index===1?root.energyTotal(t?t.exportWh:null):Model.money(t?t.net:null)
-                            color:index===0?root.importColor:index===1?root.exportColor:root.ink; font.pixelSize:22; font.bold:true
+                            text:root.viewMode==="prices" && index<2 ? Model.price(root.slot ? (index===0?root.slot.importPrice:root.slot.exportPrice):null) : index===0?root.energyTotal(t?t.importWh:null):index===1?root.energyTotal(t?t.exportWh:null):Model.money(t?t.net:null)
+                            color:index===0?root.importColor:index===1?root.exportColor:root.ink; font.pixelSize:30; font.bold:true
                         }
                         Text {
                             width:parent.width; elide:Text.ElideRight
-                            text:index===0?root.metricDetail(t?t.importCost:null,Model.money):index===1?root.metricDetail(t?t.exportRevenue:null,Model.money):t && t.net!==null?"Import less export":"Incomplete / no settlement"
+                            text:root.viewMode==="prices" && index<2 ? "€/kWh · "+(root.slot?root.slot.label:"--") : index===0?root.metricDetail(t?t.importCost:null,Model.money):index===1?root.metricDetail(t?t.exportRevenue:null,Model.money):t && t.net!==null?"Import less export":"Incomplete / no settlement"
                             color:root.muted; font.pixelSize:12; font.bold:false
                         }
                     }
@@ -114,9 +115,9 @@ Rectangle {
         TibberPriceGraph {
             id:chart; objectName:"priceGraph"
             width:parent.width
-            height:Math.max(65,parent.height-32-34-64-30-18-88-6*parent.spacing)
+            height:Math.max(65,parent.height-32-34-72-30-18-(root.detailsOpen?88:30)-6*parent.spacing)
             day:root.day; mode:root.viewMode; exportRate:root.exportRate; dim:root.dim; selected:root.slotIndex
-            onSlotSelected:root.selected=slotIndex
+            onSlotSelected:{ root.selected=slotIndex; root.detailsOpen=true }
         }
         Text {
             width:parent.width; height:18; verticalAlignment:Text.AlignVCenter
@@ -125,18 +126,21 @@ Rectangle {
             color:root.muted; font.pixelSize:12; font.bold:false; elide:Text.ElideRight
         }
         Rectangle {
-            width:parent.width; height:88; radius:4; color:root.panel
+            width:parent.width; height:root.detailsOpen?88:30; radius:4; color:root.detailsOpen?root.panel:"transparent"
+            TibberButton { visible:!root.detailsOpen; anchors.centerIn:parent; width:160; height:30; label:"Quarter details"; dim:root.dim; enabled:!!root.slot; onClicked:root.detailsOpen=true }
             Column {
+                visible:root.detailsOpen
                 anchors.fill:parent; anchors.margins:4; spacing:0
                 Row {
                     width:parent.width; height:26; spacing:5
                     TibberButton { objectName:"previousQuarter"; width:38; height:26; label:"‹"; dim:root.dim; enabled:root.slotIndex>0; onClicked:root.selected=root.slotIndex-1 }
                     Text {
-                        width:parent.width-86; height:26; verticalAlignment:Text.AlignVCenter
+                        width:parent.width-146; height:26; verticalAlignment:Text.AlignVCenter
                         text:root.slot?Model.quarterLabel(root.day,root.slotIndex)+"    ·    "+(root.slot.completed?"Completed":"Open / future"):"Select a quarter"
                         color:root.ink; font.bold:true; font.pixelSize:14; elide:Text.ElideRight
                     }
                     TibberButton { objectName:"nextQuarter"; width:38; height:26; label:"›"; dim:root.dim; enabled:!!root.day && root.slotIndex<root.day.slots.length-1; onClicked:root.selected=root.slotIndex+1 }
+                    TibberButton { width:55; height:26; label:"Close"; dim:root.dim; onClicked:root.detailsOpen=false }
                 }
                 Repeater {
                     model:[["","Rate / kWh","Energy","Amount"],
