@@ -242,3 +242,27 @@ for(const [date, count] of [["2027-03-28T15:00:00+02:00",92],["2027-10-31T15:00:
     }
 }
 console.log("Dashboard series, date and quarter labels passed");
+
+// Presentation-only projections must never invent data or treat gaps as zero.
+const history=vm.createContext({});
+vm.runInContext(fs.readFileSync(path.join(root,"app/tibber/History.js"),"utf8"),history);
+const H=history;
+const d=fixture("2027-01-02T18:17:00+01:00");
+const dm=M.decode(d.raw,d.now);
+const bins=H.daySlots(dm.days[dm.todayIndex]);
+assert.equal(bins.length,96);
+assert.equal(bins[95].importWh,null);
+assert.ok(H.values(bins,"importPrice",10000).some(v=>v<0));
+assert.equal(H.field(1,1),"exportRevenue");
+assert.equal(H.field(3,0),"net");
+assert.equal(H.effective(0,0),null);
+assert.equal(H.effective(1000,200000),200000);
+assert.equal(H.complete({count:1,value:0},2),null);
+assert.equal(H.complete({count:2,value:0},2),0);
+assert.equal(H.monthSlots(dm,2027,1).length,31);
+assert.equal(H.values(H.monthSlots(dm,2027,1),"importWh",1000)[29],null);
+assert.equal(H.yearSlots(M.emptySummary("missing"),2027).length,12);
+assert.ok(H.values(H.yearSlots(M.emptySummary("missing"),2027),"net",1000000).every(v=>v===null));
+const axis=H.niceScale([-12,30,null]);
+assert.ok(axis.min<=-12&&axis.max>=30&&axis.step>0);
+console.log("Dashboard calendar projection and signed dual-axis fixtures passed");

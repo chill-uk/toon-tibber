@@ -1,178 +1,139 @@
 import QtQuick 2.1
 import "Model.js" as Model
+import "History.js" as H
 Rectangle {
-    id: root
-    property var model: Model.empty("No data")
-    property bool dim: false
-    property var summary: Model.emptySummary("No summary")
-    property bool summaryMode: false
-    property int dayOffset: 0
-    property int selected: -1
-    property bool exportRate: false
-    property bool detailsOpen: false
-    property string viewMode: "prices"
-    property int dayIndex: model.ok ? model.todayIndex+dayOffset : -1
-    property var day: dayIndex>=0 && dayIndex<model.days.length ? model.days[dayIndex] : null
-    property int slotIndex: !day ? -1 : selected>=0 && selected<day.slots.length ? selected :
-          dayOffset===0 && model.current ? Math.floor((model.current.start-day.start)/900) : 0
-    property var slot: day && slotIndex>=0 ? day.slots[slotIndex] : null
-    property color ink: dim ? "#e5eef2" : "#233e50"
-    property color muted: dim ? "#b5c8d0" : "#526975"
-    property color panel: dim ? "#293740" : "#f1f5f6"
-    property color importColor: dim ? "#7dc3f0" : "#257bb2"
-    property color exportColor: dim ? "#65d1c5" : "#087e80"
-    color: dim ? "#1d2931" : "#ffffff"
-    function navigate(offset) { dayOffset=offset; selected=-1; detailsOpen=false }
-    function selectView(mode) { viewMode=mode; exportRate=false; detailsOpen=false }
-    function totalText(m, formatter) { return formatter(m ? m.value : null) }
-    function metricDetail(m, formatter) {
-        if (!m || !day || !day.totals.expected) return "No completed data"
-        if (!m.count) return "Unavailable"
-        return formatter(m.value)+(m.count<day.totals.expected ? " · partial" : "")
+    id:root
+    property var model:Model.empty("No data")
+    property var summary:Model.emptySummary("No summary")
+    property bool dim:false
+    property int view:0
+    property int unit:0
+    property int period:0
+    property int dayOffset:0
+    property int monthOffset:0
+    property int yearOffset:0
+    property int selected:-1
+    property bool menuOpen:false
+    property int dayIndex:model.ok?model.todayIndex+dayOffset:-1
+    property var day:dayIndex>=0&&dayIndex<model.days.length?model.days[dayIndex]:null
+    property var today:model.ok?model.days[model.todayIndex]:null
+    property var baseDate:today?today.date.split("-"):summary.ok?[String(summary.year),"01","01"]:["2027","01","01"]
+    property var monthDate:new Date(Date.UTC(+baseDate[0],+baseDate[1]-1+monthOffset,1))
+    property int calendarYear:period===1?monthDate.getUTCFullYear():+baseDate[0]+yearOffset
+    property int calendarMonth:monthDate.getUTCMonth()+1
+    property var bins:period===0?H.daySlots(day):period===1?H.monthSlots(model,calendarYear,calendarMonth):H.yearSlots(summary,calendarYear)
+    property string field:H.field(view,unit)
+    property string rateField:view===1?"exportPrice":"importPrice"
+    property var bars:H.values(bins,field,H.divisor(view,unit))
+    property var rates:H.values(bins,rateField,10000)
+    property bool overlay:view<2
+    property color ink:dim?"#e5ebee":"#181f22"
+    property color muted:dim?"#a4b0b7":"#676e71"
+    property color panel:dim?"#29373f":"#ffffff"
+    color:dim?"#202b33":"#f1f2f4"
+    function navigate(offset){dayOffset=offset;selected=-1}
+    function selectView(v){view=v;unit=v===3?1:0;selected=-1;menuOpen=false}
+    function selectPeriod(p){period=p;selected=-1;menuOpen=false}
+    function shift(n){if(period===0)navigate(dayOffset+n);else if(period===1)monthOffset+=n;else yearOffset+=n;selected=-1}
+    function resetPeriod(){if(period===0)navigate(0);else if(period===1)monthOffset=0;else yearOffset=0;selected=-1}
+    function canShift(n){
+        if(period===0)return dayIndex+n>=0&&dayIndex+n<model.days.length;
+        if(period===1)return monthOffset+n<=0&&monthOffset+n>=-11;
+        return yearOffset+n===0 || (summary.ok&&+baseDate[0]+yearOffset+n===summary.year);
     }
-    function energyTotal(m) {
-        return totalText(m,Model.energy)+(m && day && m.count>0 && m.count<day.totals.expected?" (partial)":"")
+    function dateLabel(){
+        if(period===0)return !day?"No day available":dayOffset===0?"Today":dayOffset===-1?"Yesterday":dayOffset===1?"Tomorrow":Model.displayDate(day.date);
+        if(period===1)return H.months[calendarMonth-1]+" "+calendarYear;
+        return String(calendarYear);
     }
-    onModelChanged: if (model.ok && (dayIndex<0 || dayIndex>=model.days.length)) navigate(0)
-    Column {
-        id: daily
-        visible: !root.summaryMode
-        anchors.fill: parent; anchors.margins: 12; spacing: 6
-        Row {
-            width: parent.width; height: 32; spacing: 5
-            Item {
-                width: parent.width-344; height: parent.height
-                Text {
-                    id:appTitle
-                    anchors.verticalCenter: parent.verticalCenter
-                    text:"Tibber"; color:root.ink; font.pixelSize:21; font.bold:true
-                }
-                Text {
-                    anchors.left:appTitle.right; anchors.leftMargin:8; anchors.verticalCenter:parent.verticalCenter
-                    anchors.right:parent.right; elide:Text.ElideRight
-                    text:root.model.demo?"DEMO":root.model.status
-                    font.pixelSize:12; font.bold:false
-                    color:root.model.demo?(root.dim?"#efb879":"#946027"):root.muted
-                }
-            }
-            TibberButton { objectName:"pricesTab"; width:80; height:32; label:"Prices"; dim:root.dim; active:root.viewMode==="prices"; onClicked:root.selectView("prices") }
-            TibberButton { objectName:"energyTab"; width:80; height:32; label:"Energy"; dim:root.dim; active:root.viewMode==="energy"; onClicked:root.selectView("energy") }
-            TibberButton { objectName:"costsTab"; width:80; height:32; label:"Costs"; dim:root.dim; active:root.viewMode==="costs"; onClicked:root.selectView("costs") }
-            TibberButton { width:80; height:32; label:"History"; dim:root.dim; onClicked:root.summaryMode=true }
+    function metric(key){
+        if(period===0&&day){var t=day.totals;if(key==="net")return t.net;return t[key]?t[key].value:null;}
+        if(period!==0&&summary.ok&&summary.year===calendarYear){
+            var p=period===2?summary.yearTotal:null;
+            if(period===1)for(var j=0;j<summary.months.length;j++)if(summary.months[j].month===calendarMonth)p=summary.months[j];
+            if(p){if(key==="net")return p.net;var ix=["importWh","exportWh","importCost","exportRevenue"].indexOf(key);return ix>=0?p.metrics[ix].value:null;}
         }
+        return H.sum(bins,key).value;
+    }
+    function partial(key){
+        if(period===0&&day){var t=day.totals;return t[key]&&t[key].count<t.expected&&t[key].count>0;}
+        if(period!==0&&summary.ok&&summary.year===calendarYear){
+            var p=period===2?summary.yearTotal:null;
+            if(period===1)for(var j=0;j<summary.months.length;j++)if(summary.months[j].month===calendarMonth)p=summary.months[j];
+            if(p){var ix=["importWh","exportWh","importCost","exportRevenue"].indexOf(key);return ix>=0&&p.metrics[ix].count<p.expected;}
+        }
+        return period!==0;
+    }
+    property string energyKey:view===1?"exportWh":"importWh"
+    property string amountKey:view===1?"exportRevenue":"importCost"
+    property var currentRate:period===0&&dayOffset===0&&model.current?model.current[rateField]:null
+    property var effectiveRate:partial(energyKey)||partial(amountKey)?null:H.effective(metric(energyKey),metric(amountKey))
+    function rateMean(){var s=H.sum(bins,"importPrice");return s.count?s.value/s.count:null}
+    function rateRange(high){var v=null;for(var i=0;i<bins.length;i++){var r=bins[i].importPrice;if(H.valid(r)&&(v===null||(high?r>v:r<v)))v=r;}return v;}
+    function cents(v){return H.valid(v)?H.format(v/10000,1," ct/kWh"):"—"}
+    onModelChanged:if(model.ok&&(dayIndex<0||dayIndex>=model.days.length))navigate(0)
+    Item {
+        id:frame; anchors.fill:parent; anchors.margins:24
+        Text { x:0;y:-10;text:"Energy history";color:root.ink;font.pixelSize:23;font.bold:true }
+        Text { anchors.right:parent.right;y:-2;text:root.model.demo?"DEMO":root.model.ok?"":root.model.status;color:root.muted;font.pixelSize:12 }
+        Rectangle {
+            id:drop;objectName:"viewDropdown";x:0;y:24;width:parent.width*0.426;height:36;radius:18;color:root.panel;border.color:root.dim?"#46545d":"#d1d4d7"
+            Text { anchors.left:parent.left;anchors.leftMargin:18;anchors.verticalCenter:parent.verticalCenter;text:H.views[root.view];color:root.ink;font.pixelSize:17;font.bold:true }
+            Text { anchors.right:parent.right;anchors.rightMargin:17;anchors.verticalCenter:parent.verticalCenter;text:"⌄";color:root.ink;font.pixelSize:25 }
+            MouseArea {anchors.fill:parent;onClicked:root.menuOpen=!root.menuOpen}
+        }
+        TibberSegments { id:units;objectName:"unitSelector";x:drop.width+16;y:24;width:parent.width*0.185;height:36;labels:root.view===2?["ct/kWh"]:root.view===3?["€"]:["kWh","€"];selected:root.view>=2?0:root.unit;available:root.view<2;dim:root.dim;onChosen:{root.unit=index;root.selected=-1} }
+        TibberSegments { objectName:"periodSelector";anchors.right:parent.right;y:24;width:parent.width*0.345;height:36;labels:["Day","Month","Year"];selected:root.period;dim:root.dim;onChosen:root.selectPeriod(index) }
         Item {
-            width: parent.width; height: 34
-            TibberButton { anchors.left:parent.left; width:70; height:34; label:"Today"; dim:root.dim; active:root.dayOffset===0; enabled:root.model.ok; onClicked:root.navigate(0) }
-            Row {
-                anchors.centerIn:parent; spacing:8
-                TibberButton { objectName:"previousDay"; width:44; height:34; label:"‹"; dim:root.dim; enabled:root.dayIndex>0; onClicked:root.navigate(root.dayOffset-1) }
-                Text {
-                    width:240; height:34; horizontalAlignment:Text.AlignHCenter; verticalAlignment:Text.AlignVCenter
-                    text:root.day?Model.displayDate(root.day.date)+(root.dayOffset===1?" · Tomorrow":""):"No day available"
-                    color:root.ink; font.pixelSize:15; font.bold:false; elide:Text.ElideRight
-                }
-                TibberButton { objectName:"nextDay"; width:44; height:34; label:"›"; dim:root.dim; enabled:root.dayIndex>=0 && root.dayIndex<root.model.days.length-1; onClicked:root.navigate(root.dayOffset+1) }
-            }
-            Text {
-                anchors.right:parent.right; anchors.verticalCenter:parent.verticalCenter
-                text:root.day && root.day.slots.length!==96?root.day.slots.length+" quarters (DST)":""
-                color:root.muted; font.pixelSize:11; font.bold:false
-            }
-        }
-        Row {
-            width:parent.width; height:72; spacing:6
-            Repeater {
-                model:root.viewMode==="prices" ? ["Import rate","Export rate","Net cost"] : ["Imported","Exported","Net cost"]
-                Rectangle {
-                    width:(daily.width-12)/3; height:72; radius:0; color:"transparent"
-                    property var t:root.day?root.day.totals:null
-                    Column {
-                        anchors.fill:parent; anchors.margins:6; spacing:0
-                        Text { text:modelData; font.pixelSize:12; font.bold:false; color:root.muted }
-                        Text {
-                            text:root.viewMode==="prices" && index<2 ? Model.price(root.slot ? (index===0?root.slot.importPrice:root.slot.exportPrice):null) : index===0?root.energyTotal(t?t.importWh:null):index===1?root.energyTotal(t?t.exportWh:null):Model.money(t?t.net:null)
-                            color:index===0?root.importColor:index===1?root.exportColor:root.ink; font.pixelSize:30; font.bold:true
-                        }
-                        Text {
-                            width:parent.width; elide:Text.ElideRight
-                            text:root.viewMode==="prices" && index<2 ? "€/kWh · "+(root.slot?root.slot.label:"--") : index===0?root.metricDetail(t?t.importCost:null,Model.money):index===1?root.metricDetail(t?t.exportRevenue:null,Model.money):t && t.net!==null?"Import less export":"Incomplete / no settlement"
-                            color:root.muted; font.pixelSize:12; font.bold:false
-                        }
-                    }
-                }
-            }
-        }
-        Row {
-            width:parent.width; height:30; spacing:5
-            Text {
-                width:parent.width-177; height:30; verticalAlignment:Text.AlignVCenter
-                text:root.viewMode==="energy"?"Grid energy per quarter (kWh)":root.viewMode==="costs"?"Variable cost per quarter (€)":"Electricity price (€/kWh)"
-                color:root.ink; font.pixelSize:15; font.bold:true
-            }
-            TibberButton { objectName:"importSeries"; width:86; height:30; label:root.viewMode==="costs"?"Cost":"Import"; dim:root.dim; active:!root.exportRate; onClicked:root.exportRate=false }
-            TibberButton { objectName:"exportSeries"; width:86; height:30; label:root.viewMode==="costs"?"Revenue":"Export"; dim:root.dim; active:root.exportRate; onClicked:root.exportRate=true }
-        }
-        TibberPriceGraph {
-            id:chart; objectName:"priceGraph"
-            width:parent.width
-            height:Math.max(65,parent.height-32-34-72-30-18-(root.detailsOpen?88:30)-6*parent.spacing)
-            day:root.day; mode:root.viewMode; exportRate:root.exportRate; dim:root.dim; selected:root.slotIndex
-            onSlotSelected:{ root.selected=slotIndex; root.detailsOpen=true }
-        }
-        Text {
-            width:parent.width; height:18; verticalAlignment:Text.AlignVCenter
-            property var range:chart.range
-            text:range.low?"Low "+Model.seriesLabel(root.viewMode,range.low[chart.field])+" at "+range.low.label+"    ·    High "+Model.seriesLabel(root.viewMode,range.high[chart.field])+" at "+range.high.label+"     |     Grey: no data / open":"No values available"
-            color:root.muted; font.pixelSize:12; font.bold:false; elide:Text.ElideRight
+            x:0;y:67;width:parent.width;height:39
+            Text { objectName:"previousDay";width:parent.width/3;height:parent.height;x:0;horizontalAlignment:Text.AlignRight;verticalAlignment:Text.AlignVCenter;text:root.period===0&&root.dayOffset===0?"‹ Yesterday":"‹ Previous";font.pixelSize:16;color:root.muted;opacity:root.canShift(-1)?1:0.35
+                MouseArea{anchors.fill:parent;enabled:root.canShift(-1);onClicked:root.shift(-1)} }
+            Text { id:date;anchors.centerIn:parent;text:root.dateLabel();color:root.ink;font.pixelSize:18;font.bold:true
+                Rectangle{anchors.top:parent.bottom;anchors.topMargin:3;width:parent.width+8;height:2;anchors.horizontalCenter:parent.horizontalCenter;color:root.ink}
+                MouseArea{anchors.fill:parent;onClicked:root.resetPeriod()} }
+            Text { objectName:"nextDay";width:parent.width/3;height:parent.height;anchors.right:parent.right;horizontalAlignment:Text.AlignLeft;verticalAlignment:Text.AlignVCenter;text:root.period===0&&root.dayOffset===0?"Tomorrow ›":"Next ›";font.pixelSize:16;color:root.muted;opacity:root.canShift(1)?1:0.35
+                MouseArea{anchors.fill:parent;enabled:root.canShift(1);onClicked:root.shift(1)} }
         }
         Rectangle {
-            width:parent.width; height:root.detailsOpen?88:30; radius:4; color:root.detailsOpen?root.panel:"transparent"
-            TibberButton { objectName:"quarterDetails"; visible:!root.detailsOpen; anchors.centerIn:parent; width:160; height:30; label:"Quarter details"; dim:root.dim; enabled:!!root.slot; onClicked:root.detailsOpen=true }
-            Column {
-                visible:root.detailsOpen
-                anchors.fill:parent; anchors.margins:4; spacing:0
-                Row {
-                    width:parent.width; height:26; spacing:5
-                    TibberButton { objectName:"previousQuarter"; width:38; height:26; label:"‹"; dim:root.dim; enabled:root.slotIndex>0; onClicked:root.selected=root.slotIndex-1 }
-                    Text {
-                        width:parent.width-146; height:26; verticalAlignment:Text.AlignVCenter
-                        text:root.slot?Model.quarterLabel(root.day,root.slotIndex)+"    ·    "+(root.slot.completed?"Completed":"Open / future"):"Select a quarter"
-                        color:root.ink; font.bold:true; font.pixelSize:14; elide:Text.ElideRight
-                    }
-                    TibberButton { objectName:"nextQuarter"; width:38; height:26; label:"›"; dim:root.dim; enabled:!!root.day && root.slotIndex<root.day.slots.length-1; onClicked:root.selected=root.slotIndex+1 }
-                    TibberButton { width:55; height:26; label:"Close"; dim:root.dim; onClicked:root.detailsOpen=false }
-                }
+            x:0;y:113;width:parent.width;height:64;radius:12;color:root.panel
+            Row {
+                anchors.fill:parent;anchors.leftMargin:20;anchors.rightMargin:20
                 Repeater {
-                    model:[["","Rate / kWh","Energy","Amount"],
-                           ["Import",Model.price(root.slot?root.slot.importPrice:null),Model.energy(root.slot?root.slot.importWh:null),Model.money(root.slot?root.slot.importCost:null)],
-                           ["Export",Model.price(root.slot?root.slot.exportPrice:null),Model.energy(root.slot?root.slot.exportWh:null),Model.money(root.slot?root.slot.exportRevenue:null)]]
-                    Row {
-                        width:parent.width; height:index===0?16:19
-                        property var cells:modelData
-                        property bool heading:index===0
-                        Repeater {
-                            model:4
-                            Text {
-                                width:parent.width/4; height:parent.height
-                                text:parent.cells[index]; color:parent.heading?root.muted:root.ink
-                                font.pixelSize:parent.heading?11:14; font.bold:false
-                                horizontalAlignment:index===0?Text.AlignLeft:Text.AlignHCenter
-                                verticalAlignment:Text.AlignVCenter; elide:Text.ElideRight
-                            }
+                    model:root.view===2?(root.period===0?["Lowest","Average","Highest"]:["Lowest effective","Mean effective","Highest effective"]):root.view===3?["Import cost","Net cost","Export revenue"]:[root.view===1?"Exported":"Imported",root.view===1?"Revenue":"Cost",root.period===0&&root.dayOffset===0?"Current price":"Effective rate"]
+                    Column {
+                        width:parent.width/3;y:8;spacing:2
+                        Text { width:parent.width;horizontalAlignment:index===0?Text.AlignLeft:index===1?Text.AlignHCenter:Text.AlignRight;text:modelData;color:root.muted;font.pixelSize:13 }
+                        Text {
+                            width:parent.width;horizontalAlignment:index===0?Text.AlignLeft:index===1?Text.AlignHCenter:Text.AlignRight
+                            color:root.ink;font.bold:true;font.pixelSize:index===2?22:27
+                            text:root.view===2?root.cents(index===0?root.rateRange(false):index===1?root.rateMean():root.rateRange(true)):
+                                root.view===3?Model.money(root.metric(index===0?"importCost":index===1?"net":"exportRevenue")):
+                                index===0?Model.energy(root.metric(root.energyKey))+(root.partial(root.energyKey)?"*":""):index===1?Model.money(root.metric(root.amountKey))+(root.partial(root.amountKey)?"*":""):root.cents(root.period===0&&root.dayOffset===0?root.currentRate:root.effectiveRate)
                         }
                     }
                 }
             }
         }
-    }
-    TibberSummary {
-        id: summaryView; objectName:"summaryView"; visible:root.summaryMode
-        anchors.fill:parent; anchors.topMargin:42
-        model:root.summary; dim:root.dim
-    }
-    TibberButton {
-        objectName:"backFromSummary"; visible:root.summaryMode
-        x:10; y:6; width:110; height:30
-        label:"‹ Daily view"; dim:root.dim; onClicked:root.summaryMode=false
+        TibberHistoryChart { id:chart;objectName:"historyGraph";x:0;y:186;width:parent.width;height:parent.height-y-4;bins:root.bins;bars:root.bars;rates:root.rates;unit:H.unitLabel(root.view,root.unit);overlay:root.overlay;dim:root.dim;period:root.period;selected:root.selected;onBinSelected:root.selected=i }
+        Text { anchors.horizontalCenter:parent.horizontalCenter;anchors.bottom:parent.bottom;anchors.bottomMargin:-12; font.pixelSize:10;color:root.muted
+            text:root.period===1?(root.view===2?"Effective import rates • recent snapshot only":"Daily bars: recent snapshot only • blank = unavailable"):root.period===2?(root.summary.ok?"Monthly totals through "+root.summary.through:"No calendar summary"):root.partial(root.energyKey)||root.partial(root.amountKey)?"* Partial data • blank = unavailable":"" }
+        Rectangle {
+            visible:root.selected>=0&&root.selected<root.bins.length;z:2;anchors.bottom:parent.bottom;anchors.horizontalCenter:parent.horizontalCenter;width:Math.min(parent.width,460);height:57;radius:8;color:root.panel;border.color:root.dim?"#46545d":"#d1d4d7"
+            property var b:visible?root.bins[root.selected]:null
+            Text { x:12;y:6;color:root.ink;font.pixelSize:15;font.bold:true;text:parent.b?(root.period===0?Model.quarterLabel(root.day,root.selected):parent.b.label):"" }
+            Text { x:12;y:30;color:root.ink;font.pixelSize:14;text:parent.b?H.format(root.bars[root.selected],3," "+H.unitLabel(root.view,root.unit))+(root.overlay?"   |   "+root.cents(parent.b[root.rateField]):""):"" }
+            Text { anchors.right:parent.right;anchors.rightMargin:12;anchors.verticalCenter:parent.verticalCenter;text:"×";font.pixelSize:26;color:root.ink;MouseArea{anchors.fill:parent;anchors.margins:-5;onClicked:root.selected=-1} }
+        }
+        Rectangle {
+            visible:root.menuOpen;z:3;x:drop.x;y:drop.y+drop.height+4;width:drop.width;height:4*40;radius:12;color:root.panel;border.color:root.dim?"#46545d":"#d1d4d7"
+            Column { anchors.fill:parent
+                Repeater { model:H.views
+                    Rectangle { objectName:"viewOption"+index;width:parent.width;height:40;color:"transparent"
+                        Text { anchors.left:parent.left;anchors.leftMargin:18;anchors.verticalCenter:parent.verticalCenter;text:modelData;color:root.ink;font.pixelSize:16;font.bold:root.view===index }
+                        MouseArea{anchors.fill:parent;onClicked:root.selectView(index)}
+                    }
+                }
+            }
+        }
     }
 }

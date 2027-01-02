@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 # A fixed synthetic local day with previous/tomorrow and completed quarters.
 NOW = 1798887600
-APP_NAME = "tibber-demo-0.1.2"
+APP_NAME = "tibber-demo-0.1.3"
 
 
 def build(output):
@@ -95,6 +95,6 @@ def build(output):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output",type=Path,default=ROOT/"dist/toon-tibber-ui-demo-0.1.2.tar.gz")
+    parser.add_argument("--output",type=Path,default=ROOT/"dist/toon-tibber-ui-demo-0.1.3.tar.gz")
     args=parser.parse_args()
     build(args.output)
