@@ -117,3 +117,37 @@ try {
     }
 } finally { fs.rmSync(tmp,{recursive:true,force:true}); }
 console.log("C-to-QML live snapshot integration passed");
+const summaryNow=Date.parse("2027-01-02T18:17:00+01:00")/1000;
+const summaryFixture={version:1,generatedAt:summaryNow,year:2027,through:Math.floor((summaryNow-120)/900)*900,
+    offset:60,months:[{month:1,expected:168,metrics:[[168,168000],[168,84000],[168,33600000],[168,-8400000]]}]};
+let summary=M.summaryDecode(JSON.stringify(summaryFixture),summaryNow);
+assert.equal(summary.ok,true);
+assert.equal(summary.yearTotal.net,42000000);
+assert.equal(summary.months[0].net,42000000);
+summaryFixture.months[0].metrics[3]=[167,-8350000];
+summary=M.summaryDecode(JSON.stringify(summaryFixture),summaryNow);
+assert.equal(summary.yearTotal.net,null);
+assert.equal(summary.yearTotal.metrics[3].count,167);
+assert.equal(M.summaryDecode(JSON.stringify(summaryFixture),summaryNow+86401).ok,false);
+summaryFixture.months[0].metrics[0]=[169,0];
+assert.equal(M.summaryDecode(JSON.stringify(summaryFixture),summaryNow).ok,false);
+const summaryTmp=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"tibber-summary-fixture-"));
+try {
+    const bin=path.join(summaryTmp,"pricing");
+    cp.execFileSync("cc",["-std=c99","-Wall","-Wextra","-Werror","-o",bin,path.join(root,"src/pricing.c")]);
+    const now=Date.parse("2027-11-02T18:17:00+01:00")/1000;
+    const plan=cp.execFileSync(bin,["--summary-plan",String(now)],{encoding:"utf8"}).trim().split("\n");
+    const rows=plan.map(line=>{
+        const [start,end]=line.split(" ").map(Number), count=(end-start)/900+1;
+        return line+" "+[1000,500,200000,-50000].map(v=>count+" "+count*v).join(" ");
+    }).join("\n")+"\n";
+    const p=path.join(summaryTmp,"rows"); fs.writeFileSync(p,rows);
+    const raw=cp.execFileSync(bin,["--summary-json",String(now),p],{encoding:"utf8"});
+    const actual=M.summaryDecode(raw,now);
+    assert.equal(actual.ok,true);
+    assert.equal(actual.months.length,11);
+    assert.equal(actual.months[2].expected,31*96-4);
+    assert.equal(actual.months[9].expected,31*96+4);
+    assert.equal(actual.yearTotal.net,actual.yearTotal.expected*250000);
+} finally { fs.rmSync(summaryTmp,{recursive:true,force:true}); }
+console.log("Monthly and yearly summary model fixtures passed");

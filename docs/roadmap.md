@@ -31,7 +31,8 @@
 - [x] Verify standalone desktop QML component fixtures in CI.
 - [x] Implement bounded read-only RRD snapshot publishing and C-to-QML model fixtures.
 - [ ] Validate updated ARM binary, live snapshot queries, FileIO and native Toon registration on hardware.
-- [ ] Add long-range history browsing and monthly/yearly summaries.
+- [x] Add current-year monthly and year-to-date summary publisher and UI with fixtures.
+- [ ] Validate bounded year scans and summary rendering on hardware; implement automatic/incremental refresh and prior-year browsing.
 - [ ] Validate Toon 2 separately.
 
 No production deployment until the validation gates are met.

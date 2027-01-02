@@ -4,6 +4,8 @@ Rectangle {
     id: root
     property var model: Model.empty("No data")
     property bool dim: false
+    property var summary: Model.emptySummary("No summary")
+    property bool summaryMode: false
     // Relative navigation survives refresh and midnight rollover.
     property int dayOffset: 0
     property int selected: -1
@@ -24,17 +26,19 @@ Rectangle {
         if (model.ok && (dayIndex<0 || dayIndex>=model.days.length)) navigate(0)
     }
     Column {
+        visible: !root.summaryMode
         anchors.fill: parent
         anchors.margins: 10
         spacing: 5
         Row {
             width: parent.width; height: 31; spacing: 6
             Text {
-                width: parent.width-206; height: parent.height
+                width: parent.width-290; height: parent.height
                 text: "Tibber  •  "+root.model.status
                 color: root.ink; font.pixelSize: 20; font.bold: true
                 verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
             }
+            TibberButton { width: 78; height: 30; label:"Totals"; dim:root.dim; onClicked:root.summaryMode=true }
             TibberButton { width: 96; height: 30; label:"Import rate"; dim:root.dim; active:!root.exportRate; onClicked:root.exportRate=false }
             TibberButton { width: 96; height: 30; label:"Export rate"; dim:root.dim; active:root.exportRate; onClicked:root.exportRate=true }
         }
@@ -96,5 +100,19 @@ Rectangle {
                 }
             }
         }
+    }
+    TibberSummary {
+        id: summaryView
+        objectName:"summaryView"
+        visible:root.summaryMode
+        anchors.fill:parent; anchors.topMargin:42
+        model:root.summary; dim:root.dim
+    }
+    TibberButton {
+        objectName:"backFromSummary"
+        visible:root.summaryMode
+        x:10; y:6; width:110; height:30
+        label:"‹ Daily view"; dim:root.dim
+        onClicked:root.summaryMode=false
     }
 }

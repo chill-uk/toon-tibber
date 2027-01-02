@@ -5,6 +5,7 @@ Screen {
     TibberDashboard {
         anchors.fill: parent
         model: app.tibberData
+        summary: app.tibberSummary
         dim: screenStateController.dimmedColors
     }
 }

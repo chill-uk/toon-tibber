@@ -96,8 +96,8 @@ Revisit the rule if Netherlands DST legislation changes.
   later freshness timestamp.
 
 The output implements [UI snapshot version 1](ui.md) with `mode: live`;
-it is not a second database. No daily/monthly/yearly rollups beyond the
-bounded per-day UI view are implemented here. Prices and settlement
+it is not a second database. Monthly and year-to-date rollups are handled
+by the independent [summary publisher](summary.md), not the live snapshot. Prices and settlement
 remain conditional on the contract tariff verification and backend data
 being available; empty archives yield nulls, not an estimate of free energy.
 

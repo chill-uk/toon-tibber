@@ -53,3 +53,7 @@ reads the six existing RRDs and atomically stages a bounded RAM view. It
 is host fixture-tested; device validation and a verified contract pricing
 rule are required before production use. The QML layer
 never contacts Tibber, updates native configuration, or changes RRD archives.
+
+The [calendar summary publisher](summary.md) uses independently scheduled,
+manual bounded RRD queries and a separate RAM-only view for month/year-to-date
+rollups; it does not extend or replace any archive.

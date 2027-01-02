@@ -127,3 +127,48 @@ function metric(model, name) {
     return {title:"Net cost today",value:money(t?t.net:null),unit:"",
         detail:t && t.net!==null ? "Import less export" : "Incomplete settlement"};
 }
+
+// Separate, slower-moving calendar summary; never a source for live quarter data.
+function emptySummary(reason) { return {ok:false,status:reason,months:[],yearTotal:null}; }
+function summaryDecode(raw,now) {
+    var data;
+    if(typeof raw!=="string" || raw.length>8192 || !integer(now)) return emptySummary("No summary");
+    try { data=JSON.parse(raw); } catch(e) { return emptySummary("No summary"); }
+    if(!data || data.version!==1 || !integer(data.generatedAt) || data.generatedAt<1577836800 ||
+        data.generatedAt>now+30 || !integer(data.year) || data.year<2020 || data.year>2038 ||
+        !integer(data.through) || data.through%900 || data.through<1577836800 ||
+        data.through>data.generatedAt || [60,120].indexOf(data.offset)<0 ||
+        !Array.isArray(data.months) || data.months.length<1 || data.months.length>12)
+        return emptySummary("Invalid summary");
+    // A summary is always dated as-of even when not refreshed. Hide after 24h.
+    if(now-data.generatedAt>86400) return emptySummary("Summary expired");
+    var total={expected:0,metrics:[],net:null};
+    for(var k=0;k<4;k++) total.metrics.push({count:0,value:null});
+    var months=[];
+    for(var i=0;i<data.months.length;i++) {
+        var row=data.months[i];
+        if(!row || row.month!==i+1 || !integer(row.expected) || row.expected<0 || row.expected>2980 ||
+            !Array.isArray(row.metrics) || row.metrics.length!==4) return emptySummary("Invalid month");
+        var month={month:row.month,expected:row.expected,metrics:[],net:null};
+        total.expected+=row.expected;
+        for(var j=0;j<4;j++) {
+            var a=row.metrics[j];
+            if(!Array.isArray(a) || a.length!==2 || !integer(a[0]) || a[0]<0 || a[0]>row.expected ||
+                (a[0]===0 ? a[1]!==null : (!integer(a[1]) || a[1]<a[0]*(j<2?0:-2147483648) || a[1]>a[0]*2147483646)))
+                return emptySummary("Invalid summary value");
+            month.metrics.push({count:a[0],value:a[1]});
+            var metric=total.metrics[j];
+            metric.count+=a[0];
+            if(a[1]!==null) metric.value=(metric.value===null?0:metric.value)+a[1];
+        }
+        month.net=summaryNet(month);
+        months.push(month);
+    }
+    total.net=summaryNet(total);
+    return {ok:true,status:"Read-only summary",year:data.year,months:months,yearTotal:total,
+            through:localDate(data.through,data.offset)+" "+timeLabel(data.through,data.offset)+" "+offsetLabel(data.offset)};
+}
+function summaryNet(period) {
+    return period.expected>0 && period.metrics[2].count===period.expected &&
+        period.metrics[3].count===period.expected?period.metrics[2].value-period.metrics[3].value:null;
+}

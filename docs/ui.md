@@ -21,8 +21,10 @@ QML or assets are included; the thumbnail is an original small PNG.
   labelled; a net cost is available only when both financial series cover
   all completed quarters. Future and still-open consumption is never final.
 - Read-only settings status. No tokens in QML.
-- Monthly/yearly totals, full five-year history browsing and configuration
-  controls are future work; the bounded snapshot is not the database.
+- Totals view: current calendar year-to-date and individual months with independent
+  import/export/cost/revenue coverage, using the separate [summary publisher](summary.md).
+  Prior-year navigation, full five-year history browsing and configuration
+  controls remain future work; the bounded snapshots are not databases.
 
 ## Desktop preview (no thermostat)
 Requires Python 3.9+ with time zone data (Europe/Amsterdam), and a host

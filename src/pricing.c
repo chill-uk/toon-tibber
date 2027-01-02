@@ -388,8 +388,117 @@ static int snapshot(int64_t now,const struct window *w,char **paths) {
     puts("]}");
     return !ferror(stdout);
 }
+/* Year-to-date rollup in bounded seven-day chunks, split at Amsterdam
+ * month boundaries. A separate RAM view, never another persistent archive. */
+#define CHUNK_POINTS 672
+struct summary_month { int64_t start,end,sum[4],count[4]; };
+struct summary { int year,n; int64_t now,through; struct summary_month month[12]; };
+static int summary_init(const char *now_arg,struct summary *s) {
+    if(!arg(now_arg,&s->now) || s->now<MIN_EPOCH || s->now>=INT64_C(2147300000)) return 0;
+    int m,d;
+    civil((s->now+offset_minutes(s->now)*60)/86400,&s->year,&m,&d);
+    s->n=m;
+    int64_t first=midnight(daynum(s->year,1,1));
+    if(first-900<MIN_EPOCH) return 0;
+    s->through=((s->now-120)/900)*900;
+    if(s->through<first) s->through=first;
+    for(int i=0;i<m;i++) {
+        struct summary_month *a=&s->month[i];
+        a->start=midnight(daynum(s->year,i+1,1));
+        a->end=i+1==m?s->through:midnight(daynum(s->year,i+2,1));
+        if(a->end>s->through) a->end=s->through;
+        /* First minutes of a new month: no completed quarter yet in it. */
+        if(a->end<a->start) a->end=a->start;
+    }
+    return 1;
+}
+static int64_t chunk_end(int64_t start,int64_t end) {
+    int64_t next=start+CHUNK_POINTS*900;
+    return next<end?next:end;
+}
+static int summary_plan(const struct summary *s) {
+    for(int m=0;m<s->n;m++) {
+        const struct summary_month *a=&s->month[m];
+        for(int64_t t=a->start;t<a->end;t=chunk_end(t,a->end))
+            printf("%" PRId64 " %" PRId64 "\n",t,chunk_end(t,a->end)-900);
+    }
+    return !ferror(stdout);
+}
+static int summary_chunk(const char *from,const char *to,char **paths) {
+    int64_t start,end;
+    if(!arg(from,&start) || !arg(to,&end) || start<MIN_EPOCH || end>=MAX_EPOCH ||
+       start%900 || end%900 || end<start || (end-start)/900>=CHUNK_POINTS) return 0;
+    for(int a=0;a<6;a++) if(!snapshot_archive(paths[a],a,start,end)) return 0;
+    int64_t sum[4]={0},count[4]={0};
+    for(int k=0;k<counts[0];k++) {
+        int32_t v[6];
+        for(int a=0;a<6;a++) v[a]=archives[a][k].value;
+        if(v[4]!=settle(v[0],v[2])) v[4]=MISSING;
+        if(v[5]!=settle(v[1],v[3])) v[5]=MISSING;
+        int32_t cells[4]={v[0],v[1],v[4],v[5]};
+        for(int a=0;a<4;a++) if(cells[a]!=MISSING) { sum[a]+=cells[a]; count[a]++; }
+    }
+    printf("%" PRId64 " %" PRId64,start,end);
+    for(int i=0;i<4;i++) printf(" %" PRId64 " %" PRId64,count[i],sum[i]);
+    putchar('\n');
+    return !ferror(stdout);
+}
+static int summary_row(FILE *f,int64_t start,int64_t end,struct summary_month *a) {
+    char line[512];
+    int64_t v[10];
+    if(!fgets(line,sizeof line,f) || !strchr(line,'\n')) return 0;
+    char *p=strtok(line," \n");
+    for(int i=0;i<10;i++) {
+        if(!p || !arg(p,&v[i])) return 0;
+        p=strtok(NULL," \n");
+    }
+    if(p || v[0]!=start || v[1]!=end) return 0;
+    int64_t n=(end-start)/900+1;
+    for(int i=0;i<4;i++) {
+        int64_t count=v[2+i*2], sum=v[3+i*2];
+        if(count<0 || count>n || sum>count*(INT64_C(2147483646)) ||
+           sum<(i<2?0:-count*INT64_C(2147483648))) return 0;
+        a->count[i]+=count; a->sum[i]+=sum;
+    }
+    return 1;
+}
+static int summary_json(struct summary *s,const char *path) {
+    FILE *f=fopen(path,"r");
+    if(!f) return 0;
+    int ok=1;
+    for(int m=0;m<s->n && ok;m++) {
+        struct summary_month *a=&s->month[m];
+        for(int64_t t=a->start;t<a->end;t=chunk_end(t,a->end))
+            if(!summary_row(f,t,chunk_end(t,a->end)-900,a)) { ok=0; break; }
+    }
+    if(fgetc(f)!=EOF || ferror(f)) ok=0;
+    fclose(f);
+    if(!ok) return 0;
+    printf("{\"version\":1,\"generatedAt\":%" PRId64 ",\"year\":%d,\"through\":%" PRId64 ",\"offset\":%d,\"months\":[",
+           s->now,s->year,s->through,offset_minutes(s->through));
+    for(int m=0;m<s->n;m++) {
+        struct summary_month *a=&s->month[m];
+        printf("%s{\"month\":%d,\"expected\":%" PRId64 ",\"metrics\":[",m?",":"",m+1,(a->end-a->start)/900);
+        for(int i=0;i<4;i++) {
+            printf("%s[%" PRId64 ",",i?",":"",a->count[i]);
+            if(a->count[i]) printf("%" PRId64,a->sum[i]); else fputs("null",stdout);
+            putchar(']');
+        }
+        fputs("]}",stdout);
+    }
+    puts("]}");
+    return !ferror(stdout);
+}
 int main(int argc,char **argv) {
     int64_t adjustment=0;
+    if((argc==3 && !strcmp(argv[1],"--summary-plan")) ||
+       (argc==4 && !strcmp(argv[1],"--summary-json"))) {
+        struct summary s={0};
+        if(!summary_init(argv[2],&s)) return 1;
+        return (argc==3?summary_plan(&s):summary_json(&s,argv[3]))?0:1;
+    }
+    if(argc==10 && !strcmp(argv[1],"--summary-chunk"))
+        return summary_chunk(argv[2],argv[3],argv+4)?0:1;
     if((argc==4 && !strcmp(argv[1],"--snapshot-range")) ||
        (argc==10 && !strcmp(argv[1],"--snapshot"))) {
         int64_t now;
@@ -433,6 +542,8 @@ int main(int argc,char **argv) {
           "       toon-tibber-pricing --dump RRD.json\n"
           "       toon-tibber-pricing --settle IMPORT_ENERGY EXPORT_ENERGY IMPORT_PRICE EXPORT_PRICE\n"
           "       toon-tibber-pricing --snapshot-range NOW HISTORY_DAYS\n"
-          "       toon-tibber-pricing --snapshot NOW HISTORY_DAYS IE EE IP EP IC ER\n",stderr);
+          "       toon-tibber-pricing --snapshot NOW HISTORY_DAYS IE EE IP EP IC ER\n"
+          "       toon-tibber-pricing --summary-plan NOW | --summary-json NOW ROWS\n"
+          "       toon-tibber-pricing --summary-chunk START END IE EE IP EP IC ER\n",stderr);
     return 2;
 }

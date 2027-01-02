@@ -17,6 +17,23 @@ Item {
             return Model.decode(JSON.stringify({version:1,mode:"demo",generatedAt:now,
                 days:[{date:Model.localDate(start,60),start:start,slots:slots}]}),now)
         }
+        function test_summary() {
+            var now=1798844400+36000
+            dashboard.summary=Model.summaryDecode(JSON.stringify({version:1,generatedAt:now,year:2027,
+                through:1798844400,offset:60,months:[{month:1,expected:96,metrics:[[96,96000],[96,0],[96,19200000],[96,0]]}]}),now)
+            verify(dashboard.summary.ok)
+            dashboard.summaryMode=true
+            var view=findChild(dashboard,"summaryView")
+            verify(view.visible)
+            compare(view.period.net,19200000)
+            view.selected=0
+            compare(view.period.month,1)
+            var back=findChild(dashboard,"backFromSummary")
+            mouseClick(back,back.width/2,back.height/2)
+            verify(!dashboard.summaryMode)
+            dashboard.summary=Model.emptySummary("Expired")
+            compare(view.period,null)
+        }
         function test_dashboard() {
             dashboard.model=fixture()
             verify(dashboard.model.ok)
