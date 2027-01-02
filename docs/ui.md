@@ -110,7 +110,7 @@ started or deployed; native device validation remains pending.
 ## Tests
 ```sh
 node tests/test_ui.js
-QT_SELECT=qt5 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software qmltestrunner -input tests/qml
+QT_SELECT=qt5 QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software xvfb-run -a qmltestrunner -input tests/qml
 python3 -m unittest discover -s tests -v
 ```
 

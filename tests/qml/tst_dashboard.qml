@@ -34,7 +34,18 @@ Item {
                 var mode=["prices","energy","costs"][i]
                 dashboard.selectView(mode)
                 wait(100)
-                grabImage(dashboard).save("tibber-preview-"+mode+".png")
+                var preview=grabImage(dashboard)
+                if (preview.width>0 && preview.height>0) {
+                    preview.save("tibber-preview-"+mode+".png")
+                } else {
+                    var captured=false, saved=false
+                    verify(dashboard.grabToImage(function(result) {
+                        saved=result.saveToFile("tibber-preview-"+mode+".png")
+                        captured=true
+                    }))
+                    tryVerify(function() { return captured }, 3000)
+                    verify(saved)
+                }
             }
             dashboard.selectView("prices")
             dashboard.model=Model.empty("No data")

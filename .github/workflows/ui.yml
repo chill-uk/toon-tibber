@@ -10,8 +10,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node tests/test_ui.js
-      - run: sudo apt-get update && sudo apt-get install -y qtdeclarative5-dev-tools qml-module-qtquick2 qml-module-qttest qml-module-qtquick-window2
-      - run: QT_SELECT=qt5 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software qmltestrunner -input tests/qml
+      - run: sudo apt-get update && sudo apt-get install -y qtdeclarative5-dev-tools qml-module-qtquick2 qml-module-qttest qml-module-qtquick-window2 xvfb xauth
+      - run: QT_SELECT=qt5 QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software xvfb-run -a qmltestrunner -input tests/qml
       - uses: actions/upload-artifact@v4
         with:
           name: toon1-ui-preview
