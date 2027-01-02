@@ -46,3 +46,8 @@ rejecting conflicts with existing history.
 Use separate import/export contract prices, including applicable taxes and
 fees; do not assume export equals import or apply tax twice. Verify actual
 Tibber API access and contract semantics. No credentials in QML or logs.
+
+The [offline QML preview](ui.md) reads a versioned RAM snapshot; its synthetic
+producer is host-only. A read-only adapter for the six RRDs and a verified
+contract pricing rule are required before enabling live data. The QML layer
+never contacts Tibber, updates native configuration, or changes RRD archives.

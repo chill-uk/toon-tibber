@@ -27,7 +27,9 @@
 - [x] Verify ARM pricing build and execution, authenticated empty-price handling and read-only settlement on Toon 1.
 - [ ] Verify real non-empty quarter-hour prices, Dutch contract import/export rules and on-device financial writes.
 - [ ] Implement reconciliation, missing-data handling and restart recovery.
-- [ ] Build QtQuick-compatible price, usage and financial widgets.
+- [x] Build offline QtQuick-compatible price, usage and financial widget candidates with synthetic snapshots and JavaScript fixtures.
+- [ ] Verify desktop QML rendering and native Toon registration; implement bounded read-only RRD snapshot publishing.
+- [ ] Add long-range history browsing and monthly/yearly summaries.
 - [ ] Validate Toon 2 separately.
 
 No production deployment until the validation gates are met.

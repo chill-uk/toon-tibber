@@ -1,0 +1,14 @@
+name: QML development fixtures
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tests/test_ui.js
+      - run: sudo apt-get update && sudo apt-get install -y qtdeclarative5-dev-tools qml-module-qtquick2 qml-module-qttest qml-module-qtquick-window2
+      - run: QT_SELECT=qt5 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software qmltestrunner -input tests/qml
