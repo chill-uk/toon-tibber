@@ -4,15 +4,19 @@ This is an offline UI candidate, not an installation or a working billing
 service. It uses QtQuick 2.1 / ES5 and the native App, Screen, Tile, Widget,
 FileIO and registry patterns previously exercised by the independent
 [toon-ecoflow](https://github.com/chill-uk/toon-ecoflow) app on Toon 1 6.1.8.
-The Tibber QML wrappers themselves are not device-verified. No proprietary
-QML or assets are included; the thumbnail is an original small PNG.
+The initial Tibber demo registered five tiles on Toon 1, but the thumbnail
+previews were blank and the category was General. No proprietary QML or
+assets are included; the five picker thumbnails are original small PNGs.
 
 ## Features
 - Five optional native tiles: current import tariff, today's grid import,
   today's grid export, today's net variable electricity cost, and daily import price graph.
 - Select a tile to open the overview; native tile long-press behavior stays
-  with the firmware. All tiles are initially in the existing General picker
-  category, avoiding the EcoFlow optional internal picker extension.
+  with the firmware. An optional isolated picker bridge follows the EcoFlow
+  pattern to register a dedicated Tibber category and set local PNG previews
+  only on matching widget IDs and owner. If unavailable, it falls back to
+  General with a native electricity icon. This private firmware interface
+  is not guaranteed across firmware versions.
 - Import or export price bars, including negative values and gaps; touch or
   drag to inspect a quarter. Day navigation supports the last seven days,
   today and tomorrow, as supplied by the backend. Both occurrences of a
@@ -112,8 +116,7 @@ JSON and mocks; they do not prove native widget registration. The Qt
 Quick Test fixture exercises standalone components without private Toon
 modules. The separate UI CI workflow runs both suites. Actual display size,
 dim mode, application discovery, FileIO and native launcher behavior still
-require hardware testing on both Toon versions. Do not copy the QML app
-into /qmf/qml/apps on the only working thermostat yet.
+require hardware testing on both Toon versions. Use only the reversible UI demo package for device trials.
 
 No installer, automatic service, archive mutation or migration is part of
 this preview.

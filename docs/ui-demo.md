@@ -3,8 +3,10 @@
 This development package is **not the production installer**. It contains
 only our existing QML widgets and a frozen, explicitly labelled synthetic
 three-day fixture (January 2, 2027, 12:00 local). No ARM binary, FileIO,
-timer, service, network request, RRD access or credentials. Actual native
-registration and rendering are not yet validated. The demo uses the
+backend polling, service, network request, RRD access or credentials. A ten-second
+UI-only timer refreshes native chooser thumbnails. Version 0.1.0 registered all
+five tiles on Toon 1, but displayed blank thumbnails under General. Version
+0.1.1 uses the optional EcoFlow picker mechanism; native rendering is still to be verified. The demo uses the
 production app alias so it cannot coexist with an installed Tibber app.
 
 Build from the repository on a Mac/Linux development host (Python 3.9+
@@ -14,12 +16,12 @@ with Amsterdam timezone data):
 python3 tools/build-ui-demo.py
 ```
 
-Output: `dist/toon-tibber-ui-demo.tar.gz`. Copy the archive to the test
+Output: `dist/toon-tibber-ui-demo-0.1.1.tar.gz`. Copy the archive to the test
 thermostat with SCP (use legacy `scp -O` if its SSH lacks SFTP). On the
 Toon root shell, extract into /tmp and inspect the dry run:
 
 ```sh
-cd /tmp && tar -xzf toon-tibber-ui-demo.tar.gz && sh /tmp/toon-tibber-ui-demo/ui-demo.sh --dry-run
+cd /tmp && tar -xzf toon-tibber-ui-demo-0.1.1.tar.gz && sh /tmp/toon-tibber-ui-demo/ui-demo.sh --dry-run
 ```
 
 Only after reviewing the dry run and agreeing to a reboot and possible UI
@@ -31,12 +33,43 @@ sh /tmp/toon-tibber-ui-demo/ui-demo.sh --apply
 
 This checks checksums and conflicts, stages only our own folder, and
 creates /qmf/qml/apps/tibber pointing to
-/qmf/qml/apps/tibber-demo-0.1.0, using the layout verified for EcoFlow.
+/qmf/qml/apps/tibber-demo-0.1.1, using the layout verified for EcoFlow.
 No reboot is triggered. To load widgets, manually use `shutdown -r now`
 when ready. The demo remains frozen across reboot (no RAM file expiry).
-Find the Demo tiles under General and test the daily graph, settings,
+Find the five tiles under Tibber demo (General with a D prefix if the optional
+bridge is unavailable) and test the daily graph, settings,
 and Totals view. Do not remove the native widgets; add demo tiles to
 available slots if possible.
+
+## Upgrade from 0.1.0
+
+Keep the original 0.1.0 archive; the removal script verifies the exact
+installed content. Before upgrading, remove any demo tiles from the home
+layout. Transfer both the original and new archives, then extract them
+into separate RAM directories:
+
+```sh
+mkdir -p /tmp/tibber-old /tmp/tibber-new
+tar -xzf /tmp/toon-tibber-ui-demo.tar.gz -C /tmp/tibber-old
+tar -xzf /tmp/toon-tibber-ui-demo-0.1.1.tar.gz -C /tmp/tibber-new
+(cd /tmp/tibber-new/toon-tibber-ui-demo && sha256sum -c SHA256SUMS)
+```
+
+Only after both extractions and the checksum check succeed, remove the
+old demo with its own script and dry-run the new one:
+
+```sh
+sh /tmp/tibber-old/toon-tibber-ui-demo/ui-demo.sh --remove && sh /tmp/tibber-new/toon-tibber-ui-demo/ui-demo.sh --dry-run
+```
+
+If successful, apply the new package without an intervening reboot:
+
+```sh
+sh /tmp/tibber-new/toon-tibber-ui-demo/ui-demo.sh --apply
+```
+
+Reboot once when ready; if new installation fails, restore the old demo
+with its original `--apply` before rebooting. Do not remove any other app.
 
 ## Remove
 
@@ -56,6 +89,6 @@ If SSH is inaccessible we cannot guarantee remote recovery; use the spare
 Toon for initial testing if possible. No RRD/configuration rollback is
 needed for this trial, because it does not touch either.
 
-No hardware test has been performed by the build. Host fixtures test
+The revised picker bridge has not yet been hardware-tested. Host fixtures test
 package creation, install, conflict rejection, uninstall, and the actual
 QML JS data model.

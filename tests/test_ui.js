@@ -80,17 +80,69 @@ assert.equal(M.settled(2147483646,2147483646),null);
 // Test actual registration functions with the same mocked registry approach as EcoFlow.
 const qml=fs.readFileSync(path.join(root,"app/tibber/TibberApp.qml"),"utf8");
 const init=qml.slice(qml.indexOf("    function init()"),qml.indexOf("    FileIO"));
-const calls=[];
-const native=vm.createContext({registry:{registerWidget:(...a)=>calls.push(a)},Qt:{resolvedUrl:s=>s},root:{},overviewUrl:"TibberOverview.qml"});
-vm.runInContext(init+"\ninit()",native);
-assert.equal(calls.filter(a=>a[0]==="tile").length,5);
-assert.equal(calls.filter(a=>a[0]==="screen").length,1);
-assert.equal(calls.filter(a=>a[0]==="settingsFrame").length,1);
-for(const tile of calls.filter(a=>a[0]==="tile")) {
-    assert.equal(tile[4].thumbCategory,"general");
-    assert.ok(fs.existsSync(path.join(root,"app/tibber",tile[1])));
+function registration(bridge) {
+    const calls=[], refreshes=[];
+    const native=vm.createContext({
+        registry:{registerWidget:(...a)=>{calls.push(a);return calls.length;}},
+        Qt:{resolvedUrl:s=>s,createComponent:s=>({status:bridge?1:3,createObject:()=>bridge})},
+        Component:{Ready:1},root:{},overviewUrl:"TibberOverview.qml",
+        pickerBridge:null,pickerCategory:"general",pickerWidgets:[]
+    });
+    if(bridge) bridge.refreshIcons=(...a)=>refreshes.push(a);
+    vm.runInContext(init+"\ninit()",native);
+    assert.equal(calls.filter(a=>a[0]==="tile").length,5);
+    assert.equal(calls.filter(a=>a[0]==="screen").length,1);
+    assert.equal(calls.filter(a=>a[0]==="settingsFrame").length,1);
+    for(const tile of calls.filter(a=>a[0]==="tile")) {
+        assert.equal(tile[4].thumbCategory,bridge?"tscTibber":"general");
+        assert.equal(tile[4].thumbIcon,"qrc:/apps/statusUsage/drawables/tile_elec_thumb.svg");
+        assert.ok(tile[4].thumbLabel.length<=8);
+        assert.ok(fs.existsSync(path.join(root,"app/tibber",tile[1])));
+    }
+    assert.equal(native.pickerWidgets.length,5);
+    if(bridge) {
+        assert.equal(refreshes.length,1);
+        assert.equal(refreshes[0][0],"tscTibber");
+        assert.equal(refreshes[0][2],native.root);
+    }
 }
-console.log("Settlement consistency and native registry fixtures passed");
+registration(null);
+registration({selectCategory:()=>"tscTibber"});
+const picker=fs.readFileSync(path.join(root,"app/tibber/TibberPicker.qml"),"utf8");
+const owner={}, other={};
+const keys=["price","import","export","cost","graph"];
+const images=keys.map(key=>({iconKey:key,status:1,source:"picker-"+key+".png"}));
+const tiles=keys.map((key,i)=>({tileWidgetInfo:{context:owner,uid:i+1},iconSource:"stock"}));
+const unrelated={tileWidgetInfo:{context:other,uid:1},iconSource:"other"};
+const unknown={tileWidgetInfo:{context:owner,uid:99},iconSource:"unknown"};
+const categories={general:{instance:{type:"general",addNewThumbnail:()=>{},thumbnailContainerChildren:[unrelated]}}};
+const bridge=vm.createContext({HomeApp:{tileCategories:categories},categoryKey:"tscTibber",
+    Image:{Ready:1},icons:{count:images.length,itemAt:i=>images[i]}});
+vm.runInContext(picker.slice(picker.indexOf("    function selectCategory()"),picker.indexOf("    Repeater")),bridge);
+assert.equal(bridge.selectCategory(),"tscTibber");
+assert.equal(categories.tscTibber.name,"Tibber");
+assert.equal(bridge.selectCategory(),"general"); // never overwrite existing category
+categories.tscTibber.instance={thumbnailContainerChildren:[...tiles,unrelated,unknown]};
+const widgets=keys.map((key,i)=>({uid:i+1,key}));
+images[0].status=2;
+bridge.refreshIcons("tscTibber",widgets,owner);
+assert.equal(tiles[0].iconSource,"stock");
+assert.equal(tiles[1].iconSource,"picker-import.png");
+images[0].status=1;
+bridge.refreshIcons("tscTibber",widgets,owner);
+for (let i=0;i<keys.length;i++) {
+    assert.equal(tiles[i].iconSource,images[i].source);
+    const png=fs.readFileSync(path.join(root,"app/tibber",images[i].source));
+    assert.equal(png.readUInt32BE(16),40);
+    assert.equal(png.readUInt32BE(20),40);
+}
+assert.equal(unrelated.iconSource,"other");
+assert.equal(unknown.iconSource,"unknown");
+delete categories.tscTibber;
+categories.general.instance.thumbnailContainerChildren=[];
+assert.equal(bridge.selectCategory(),"general");
+assert.equal(categories.tscTibber,undefined);
+console.log("Settlement consistency, native registry and optional picker bridge fixtures passed");
 // Feed the real C snapshot output through the actual QML JS model.
 const tmp=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"tibber-live-fixture-"));
 try {

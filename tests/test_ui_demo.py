@@ -22,7 +22,11 @@ class UiDemoTests(unittest.TestCase):
             app=pkg/"tibber"
             qml=(app/"TibberApp.qml").read_text()
             self.assertNotIn("FileIO",qml)
-            self.assertNotIn("Timer {",qml)
+            self.assertEqual(qml.count("Timer {"),1)
+            self.assertIn("onTriggered:root.refreshPicker()",qml)
+            self.assertIn('name:"Tibber demo"',(app/"TibberPicker.qml").read_text())
+            self.assertEqual(len(list(app.glob("picker-*.png"))),5)
+            self.assertIn('thumbLabel:pickerCategory === "general" ? "D "+label : label',qml)
             self.assertIn('import "DemoData.js" as Demo',qml)
             data=(app/"DemoData.js").read_text().splitlines()
             raw=json.loads(data[1].split("return ",1)[1][:-3])
@@ -39,7 +43,7 @@ class UiDemoTests(unittest.TestCase):
             env=dict(os.environ,PATH=str(mock)+":"+os.environ["PATH"],TOON_DEMO_APPS=str(apps))
             def run(mode):
                 return run_shell_fixture(pkg/"ui-demo.sh",mode,mock_dir=mock,env=env,text=True,capture_output=True)
-            link=apps/"tibber"; target=apps/"tibber-demo-0.1.0"
+            link=apps/"tibber"; target=apps/"tibber-demo-0.1.1"
             r=run("--dry-run");self.assertEqual(r.returncode,0,r.stderr);self.assertFalse(link.exists())
             r=run("--apply");self.assertEqual(r.returncode,0,r.stderr);self.assertEqual(link.resolve(),target)
             self.assertTrue(other.is_dir())

@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 # A fixed synthetic local day with previous/tomorrow and completed quarters.
 NOW = 1798887600
-APP_NAME = "tibber-demo-0.1.0"
+APP_NAME = "tibber-demo-0.1.1"
 
 
 def build(output):
@@ -49,12 +49,14 @@ def build(output):
         if qml.count(anchor) != 1 or qml.count("import FileIO 1.0") != 1:
             raise RuntimeError("Unexpected app source; review demo generator")
         qml = qml[:qml.index(anchor)] + '''    function refresh() {
-        // Frozen demo uses no timers, external files, network or backend.
+        // Frozen demo uses no external files, network or backend.
         if (tibberData.ok) return
         tibberData = Model.decode(Demo.snapshot(), Demo.now)
         tibberSummary = Model.summaryDecode(Demo.summary(), Demo.now)
     }
     Component.onCompleted: refresh()
+    // Refresh only picker icons after the native chooser is constructed.
+    Timer { interval: 10000; repeat:true; running:true; onTriggered:root.refreshPicker() }
 }
 '''
         qml = qml.replace('import FileIO 1.0','import "DemoData.js" as Demo')
@@ -68,9 +70,12 @@ def build(output):
         if s.count(old) != 1:
             raise RuntimeError("Unexpected summary source; review demo generator")
         p.write_text(s.replace(old, 'text:root.model.ok ? "DEMO • "+(root.selected<0?'))
-        # Also label picker entries explicitly.
+        # Dedicated demo category, short labels, and demo-marked fallback.
+        p = app/"TibberPicker.qml"
+        p.write_text(p.read_text().replace('name:"Tibber"', 'name:"Tibber demo"'))
         p = app/"TibberApp.qml"
-        p.write_text(p.read_text().replace('thumbLabel:label,','thumbLabel:"Demo "+label,'))
+        p.write_text(p.read_text().replace('thumbLabel:label,',
+            'thumbLabel:pickerCategory === "general" ? "D "+label : label,'))
         p = app/"TibberSettingsFrame.qml"
         p.write_text(p.read_text().replace("Tibber • development preview","Tibber • DEMO (simulated data)"))
         (app/"DemoData.js").write_text(
@@ -90,6 +95,6 @@ def build(output):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output",type=Path,default=ROOT/"dist/toon-tibber-ui-demo.tar.gz")
+    parser.add_argument("--output",type=Path,default=ROOT/"dist/toon-tibber-ui-demo-0.1.1.tar.gz")
     args=parser.parse_args()
     build(args.output)

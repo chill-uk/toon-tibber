@@ -4,9 +4,9 @@ set -eu
 umask 077
 HERE=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 APPS=${TOON_DEMO_APPS:-/qmf/qml/apps}
-TARGET=$APPS/tibber-demo-0.1.0
+TARGET=$APPS/tibber-demo-0.1.1
 LINK=$APPS/tibber
-MARK=tibber-demo-0.1.0
+MARK=tibber-demo-0.1.1
 TMP=
 fail() { echo "Demo: $*" >&2; exit 1; }
 exists() { [ -e "$1" ] || [ -L "$1" ]; }
