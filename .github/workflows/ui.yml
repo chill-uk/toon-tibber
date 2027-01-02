@@ -12,3 +12,8 @@ jobs:
       - run: node tests/test_ui.js
       - run: sudo apt-get update && sudo apt-get install -y qtdeclarative5-dev-tools qml-module-qtquick2 qml-module-qttest qml-module-qtquick-window2
       - run: QT_SELECT=qt5 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software qmltestrunner -input tests/qml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: toon1-ui-preview
+          path: tibber-preview-*.png
+          if-no-files-found: error

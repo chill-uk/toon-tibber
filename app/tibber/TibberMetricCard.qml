@@ -16,7 +16,7 @@ Rectangle {
         width: parent.width-10
         anchors.horizontalCenter: parent.horizontalCenter
         text: card.display.title + (card.model.demo ? " • DEMO" : "")
-        font.pixelSize: Math.min(20,Math.max(10,card.height*0.12))
+        font.pixelSize: Math.min(16,Math.max(10,card.height*0.105)); font.bold:false
         color: card.dim ? "#e4ecef" : "#344955"
         horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
     }
@@ -35,7 +35,7 @@ Rectangle {
         width: parent.width-8
         text: card.display.detail
         color: card.dim ? "#b8cbd2" : "#48636e"
-        font.pixelSize: Math.min(15,Math.max(9,card.height*0.09))
+        font.pixelSize: Math.min(14,Math.max(9,card.height*0.09)); font.bold:false
         horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
     }
 }

@@ -12,7 +12,7 @@ Rectangle {
         anchors.centerIn: parent
         text: button.label
         color: button.active || button.dim ? "#ffffff" : "#233e50"
-        font.pixelSize: Math.min(17,button.height*0.52)
+        font.pixelSize: Math.min(15,button.height*0.48); font.bold:false
     }
     MouseArea { anchors.fill: parent; onClicked:button.clicked() }
 }

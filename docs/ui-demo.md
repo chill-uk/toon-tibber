@@ -6,7 +6,10 @@ three-day fixture (January 2, 2027, 12:00 local). No ARM binary, FileIO,
 backend polling, service, network request, RRD access or credentials. A ten-second
 UI-only timer refreshes native chooser thumbnails. Version 0.1.0 registered all
 five tiles on Toon 1, but displayed blank thumbnails under General. Version
-0.1.1 uses the optional EcoFlow picker mechanism; native rendering is still to be verified. The demo uses the
+0.1.1 uses the optional EcoFlow picker mechanism; all five chooser previews,
+home tiles and day navigation were verified on a physical Toon 1. Version 0.1.2
+refines the dashboard and adds Prices, Energy and Costs views; device validation
+is pending. The demo uses the
 production app alias so it cannot coexist with an installed Tibber app.
 
 Build from the repository on a Mac/Linux development host (Python 3.9+
@@ -16,12 +19,12 @@ with Amsterdam timezone data):
 python3 tools/build-ui-demo.py
 ```
 
-Output: `dist/toon-tibber-ui-demo-0.1.1.tar.gz`. Copy the archive to the test
+Output: `dist/toon-tibber-ui-demo-0.1.2.tar.gz`. Copy the archive to the test
 thermostat with SCP (use legacy `scp -O` if its SSH lacks SFTP). On the
 Toon root shell, extract into /tmp and inspect the dry run:
 
 ```sh
-cd /tmp && tar -xzf toon-tibber-ui-demo-0.1.1.tar.gz && sh /tmp/toon-tibber-ui-demo/ui-demo.sh --dry-run
+cd /tmp && tar -xzf toon-tibber-ui-demo-0.1.2.tar.gz && sh /tmp/toon-tibber-ui-demo/ui-demo.sh --dry-run
 ```
 
 Only after reviewing the dry run and agreeing to a reboot and possible UI
@@ -33,7 +36,7 @@ sh /tmp/toon-tibber-ui-demo/ui-demo.sh --apply
 
 This checks checksums and conflicts, stages only our own folder, and
 creates /qmf/qml/apps/tibber pointing to
-/qmf/qml/apps/tibber-demo-0.1.1, using the layout verified for EcoFlow.
+/qmf/qml/apps/tibber-demo-0.1.2, using the layout verified for EcoFlow.
 No reboot is triggered. To load widgets, manually use `shutdown -r now`
 when ready. The demo remains frozen across reboot (no RAM file expiry).
 Find the five tiles under Tibber demo (General with a D prefix if the optional
@@ -41,17 +44,17 @@ bridge is unavailable) and test the daily graph, settings,
 and Totals view. Do not remove the native widgets; add demo tiles to
 available slots if possible.
 
-## Upgrade from 0.1.0
+## Upgrade from 0.1.0 or 0.1.1
 
-Keep the original 0.1.0 archive; the removal script verifies the exact
+Keep the original installed-version archive; the removal script verifies the exact
 installed content. Before upgrading, remove any demo tiles from the home
 layout. Transfer both the original and new archives, then extract them
 into separate RAM directories:
 
 ```sh
 mkdir -p /tmp/tibber-old /tmp/tibber-new
-tar -xzf /tmp/toon-tibber-ui-demo.tar.gz -C /tmp/tibber-old
-tar -xzf /tmp/toon-tibber-ui-demo-0.1.1.tar.gz -C /tmp/tibber-new
+tar -xzf /tmp/toon-tibber-ui-demo-0.1.1.tar.gz -C /tmp/tibber-old # use unversioned archive for 0.1.0
+tar -xzf /tmp/toon-tibber-ui-demo-0.1.2.tar.gz -C /tmp/tibber-new
 (cd /tmp/tibber-new/toon-tibber-ui-demo && sha256sum -c SHA256SUMS)
 ```
 
@@ -61,6 +64,11 @@ old demo with its own script and dry-run the new one:
 ```sh
 sh /tmp/tibber-old/toon-tibber-ui-demo/ui-demo.sh --remove && sh /tmp/tibber-new/toon-tibber-ui-demo/ui-demo.sh --dry-run
 ```
+
+The older uninstallers refuse runtime-generated .qmlc/.jsc files. If this happens,
+inspect the unexpected files and remove only regular caches in the old
+demo directory whose matching source belongs to the verified old package.
+Do not delete native or EcoFlow caches. From 0.1.2 this check is automated.
 
 If successful, apply the new package without an intervening reboot:
 
@@ -81,7 +89,9 @@ at reboot, so copy the archive back and extract it if necessary.
 sh /tmp/toon-tibber-ui-demo/ui-demo.sh --remove
 ```
 
-This refuses unrelated apps and modified demo files. On success it
+This refuses unrelated apps, modified demo files and unknown entries.
+It permits only regular .qmlc/.jsc caches paired with verified packaged sources;
+symlinks, directories and unpaired caches are rejected. On success it
 removes only the exact matching alias and demo directory; manually reboot
 when ready. If the GUI does not start but SSH remains available, copy the
 same package back to /tmp, extract and use the same removal command.
@@ -89,6 +99,6 @@ If SSH is inaccessible we cannot guarantee remote recovery; use the spare
 Toon for initial testing if possible. No RRD/configuration rollback is
 needed for this trial, because it does not touch either.
 
-The revised picker bridge has not yet been hardware-tested. Host fixtures test
+The 0.1.2 dashboard has not yet been hardware-tested. Host fixtures test
 package creation, install, conflict rejection, uninstall, and the actual
 QML JS data model.

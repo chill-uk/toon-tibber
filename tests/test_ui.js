@@ -221,3 +221,24 @@ try {
     assert.equal(summary.yearTotal.expected,demo.days[0].totals.expected+demo.days[1].totals.expected);
 } finally { fs.rmSync(demoTmp,{recursive:true,force:true}); }
 console.log("Frozen demo snapshot and summary decode passed");
+
+assert.equal(M.seriesField("energy",false),"importWh");
+assert.equal(M.seriesField("energy",true),"exportWh");
+assert.equal(M.seriesField("costs",false),"importCost");
+assert.equal(M.seriesField("costs",true),"exportRevenue");
+assert.equal(M.seriesLabel("energy",1234),"1.23");
+assert.equal(M.seriesLabel("costs",-24000),"€-0.02");
+assert.equal(M.displayDate("2027-01-02"),"Sat, 2 Jan 2027");
+assert.equal(M.quarterLabel(model.days[7],20),"05:00 – 05:15");
+for(const [date, count] of [["2027-03-28T15:00:00+02:00",92],["2027-10-31T15:00:00+01:00",100]]) {
+    let d=fixture(date), day=M.decode(d.raw,d.now).days[7];
+    assert.equal(day.slots.length,count);
+    let change=day.slots.findIndex((s,i)=>i>0&&s.offset!==day.slots[i-1].offset);
+    assert.ok(M.quarterLabel(day,change-1).includes("→"));
+    if(count===100) {
+        let repeated=day.slots.map((s,i)=>s.label==="02:15"?i:-1).filter(i=>i>=0);
+        assert.equal(repeated.length,2);
+        assert.notEqual(M.quarterLabel(day,repeated[0]),M.quarterLabel(day,repeated[1]));
+    }
+}
+console.log("Dashboard series, date and quarter labels passed");

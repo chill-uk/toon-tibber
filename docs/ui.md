@@ -17,7 +17,10 @@ assets are included; the five picker thumbnails are original small PNGs.
   only on matching widget IDs and owner. If unavailable, it falls back to
   General with a native electricity icon. This private firmware interface
   is not guaranteed across firmware versions.
-- Import or export price bars, including negative values and gaps; touch or
+- Prices, Energy and Costs tabs with independent import/export series,
+  lighter gridlines, labelled axes and compact daily metric cards. Quarter
+  navigation by graph or previous/next buttons. Import or export price bars,
+  including negative values and gaps; touch or
   drag to inspect a quarter. Day navigation supports the last seven days,
   today and tomorrow, as supplied by the backend. Both occurrences of a
   repeated local hour show their UTC offset.
@@ -114,7 +117,8 @@ python3 -m unittest discover -s tests -v
 The JS fixtures test actual model code and registry functions with synthetic
 JSON and mocks; they do not prove native widget registration. The Qt
 Quick Test fixture exercises standalone components without private Toon
-modules. The separate UI CI workflow runs both suites. Actual display size,
+modules. The separate UI CI workflow runs both suites and uploads three desktop
+preview images of the 800×416 content area (the native header is excluded). Actual display size,
 dim mode, application discovery, FileIO and native launcher behavior still
 require hardware testing on both Toon versions. Use only the reversible UI demo package for device trials.
 

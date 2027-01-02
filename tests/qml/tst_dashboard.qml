@@ -3,7 +3,7 @@ import QtTest 1.1
 import "../../app/tibber" as Tibber
 import "../../app/tibber/Model.js" as Model
 Item {
-    width:800; height:480
+    width:800; height:416
     Tibber.TibberDashboard { id: dashboard; anchors.fill:parent }
     Tibber.TibberMetricCard { id: card; width:160; height:130; visible:false; model:dashboard.model }
     Tibber.TibberPriceGraph { id: mini; width:160; height:100; visible:false; compact:true; interactive:false; day:dashboard.day }
@@ -16,6 +16,28 @@ Item {
             for(var i=0;i<96;i++) slots.push([60,100,0,200000,100000,20000,0])
             return Model.decode(JSON.stringify({version:1,mode:"demo",generatedAt:now,
                 days:[{date:Model.localDate(start,60),start:start,slots:slots}]}),now)
+        }
+        function test_visuals() {
+            var start=1798844400, now=start+12*3600, slots=[]
+            for(var i=0;i<96;i++) {
+                var price=i<24?100000:i<44?220000:i<56?-20000:i<68?210000:i<84?350000:230000
+                price+=i%5*1000
+                var imported=100+(i%11)*18, exported=i>=36&&i<56?70+i%5*15:0
+                var sell=price-75000
+                slots.push([60,imported,exported,price,sell,Model.settled(imported,price),Model.settled(exported,sell)])
+            }
+            dashboard.model=Model.decode(JSON.stringify({version:1,mode:"demo",generatedAt:now,
+                days:[{date:Model.localDate(start,60),start:start,slots:slots}]}),now)
+            verify(dashboard.model.ok)
+            dashboard.dim=false; dashboard.summaryMode=false; dashboard.navigate(0); dashboard.selected=28
+            for(var i=0;i<3;i++) {
+                var mode=["prices","energy","costs"][i]
+                dashboard.selectView(mode)
+                wait(100)
+                grabImage(dashboard).save("tibber-preview-"+mode+".png")
+            }
+            dashboard.selectView("prices")
+            dashboard.model=Model.empty("No data")
         }
         function test_summary() {
             var now=1798844400+36000
@@ -42,11 +64,26 @@ Item {
             compare(card.display.value,"€0.200")
             var graph=findChild(dashboard,"priceGraph")
             verify(graph!==null)
-            mouseClick(graph,graph.width/2,graph.height/2)
+            var plot=findChild(graph,"plotArea")
+            mouseClick(plot,plot.width/2,plot.height/2)
             verify(dashboard.selected>=47 && dashboard.selected<=48)
             compare(mini.day.slots.length,96)
             dashboard.selected=4
             compare(dashboard.slot.label,"01:00")
+            mouseClick(findChild(dashboard,"energyTab"),20,15)
+            compare(graph.field,"importWh")
+            mouseClick(findChild(dashboard,"exportSeries"),20,15)
+            compare(graph.field,"exportWh")
+            mouseClick(findChild(dashboard,"costsTab"),20,15)
+            compare(graph.field,"importCost")
+            mouseClick(findChild(dashboard,"exportSeries"),20,15)
+            compare(graph.field,"exportRevenue")
+            mouseClick(findChild(dashboard,"nextQuarter"),20,15)
+            compare(dashboard.selected,5)
+            mouseClick(findChild(dashboard,"previousQuarter"),20,15)
+            compare(dashboard.selected,4)
+            mouseClick(findChild(dashboard,"pricesTab"),20,15)
+            compare(graph.field,"importPrice")
             dashboard.exportRate=true
             dashboard.dim=true
             wait(20)

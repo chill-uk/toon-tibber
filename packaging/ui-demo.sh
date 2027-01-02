@@ -4,9 +4,9 @@ set -eu
 umask 077
 HERE=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 APPS=${TOON_DEMO_APPS:-/qmf/qml/apps}
-TARGET=$APPS/tibber-demo-0.1.1
+TARGET=$APPS/tibber-demo-0.1.2
 LINK=$APPS/tibber
-MARK=tibber-demo-0.1.1
+MARK=tibber-demo-0.1.2
 TMP=
 fail() { echo "Demo: $*" >&2; exit 1; }
 exists() { [ -e "$1" ] || [ -L "$1" ]; }
@@ -26,13 +26,34 @@ if [ "$mode" = --remove ]; then
         fail 'Refusing to remove an unrelated app or missing link'
     [ -d "$TARGET" ] && [ ! -L "$TARGET" ] && [ -f "$TARGET/DEMO" ] &&
         [ "$(cat "$TARGET/DEMO")" = "$MARK" ] || fail 'Unexpected target'
-    # Only delete files matching the exact package; refuse unexpected edits.
-    for f in "$TARGET"/*; do
-        [ -f "$f" ] && [ ! -L "$f" ] && cmp -s "$f" "$HERE/tibber/${f##*/}" ||
-            fail "Unexpected target entry: ${f##*/}"
+    # Verify all original files before allowing deletion of paired native
+    # compiler caches. Unknown files, symlinks, and directories still fail.
+    for f in "$HERE"/tibber/*; do
+        original=$TARGET/${f##*/}
+        [ -f "$original" ] && [ ! -L "$original" ] &&
+            cmp -s "$f" "$original" || fail "Target differs from package: ${f##*/}"
     done
-    for f in "$HERE"/tibber/*; do cmp -s "$f" "$TARGET/${f##*/}" || fail 'Target differs from package'; done
+    is_cache() {
+        case "$1" in *.qmlc|*.jsc) ;; *) return 1;; esac
+        [ -f "$HERE/tibber/${1%c}" ] && [ ! -L "$HERE/tibber/${1%c}" ]
+    }
+    # Include hidden entries in the preflight; never silently ignore them.
+    for f in "$TARGET"/* "$TARGET"/.[!.]* "$TARGET"/..?*; do
+        exists "$f" || continue
+        [ -f "$f" ] && [ ! -L "$f" ] || fail "Unexpected target entry: ${f##*/}"
+        if [ -f "$HERE/tibber/${f##*/}" ]; then
+            cmp -s "$f" "$HERE/tibber/${f##*/}" || fail "Target differs from package: ${f##*/}"
+        elif ! is_cache "${f##*/}"; then
+            fail "Unexpected target entry: ${f##*/}"
+        fi
+    done
     rm "$LINK"
+    for f in "$TARGET"/*.qmlc "$TARGET"/*.jsc; do
+        exists "$f" || continue
+        [ -f "$f" ] && [ ! -L "$f" ] && is_cache "${f##*/}" ||
+            fail "Unexpected cache: ${f##*/}"
+        rm "$f"
+    done
     for f in "$HERE"/tibber/*; do rm "$TARGET/${f##*/}"; done
     rmdir "$TARGET"
     sync

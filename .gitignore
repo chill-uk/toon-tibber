@@ -15,3 +15,5 @@ __pycache__/
 token
 token.*
 /tools/preview/snapshot.json
+
+/tibber-preview-*.png

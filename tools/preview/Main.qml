@@ -4,7 +4,7 @@ import "../../app/tibber" as Tibber
 import "../../app/tibber/Model.js" as Model
 Window {
     id: preview
-    width: 800; height: 480; visible: true
+    width: 800; height: 416; visible: true
     title: "Tibber offline preview"
     property var model: Model.empty("Waiting for fixture")
     function load() {

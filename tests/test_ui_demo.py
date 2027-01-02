@@ -43,7 +43,7 @@ class UiDemoTests(unittest.TestCase):
             env=dict(os.environ,PATH=str(mock)+":"+os.environ["PATH"],TOON_DEMO_APPS=str(apps))
             def run(mode):
                 return run_shell_fixture(pkg/"ui-demo.sh",mode,mock_dir=mock,env=env,text=True,capture_output=True)
-            link=apps/"tibber"; target=apps/"tibber-demo-0.1.1"
+            link=apps/"tibber"; target=apps/"tibber-demo-0.1.2"
             r=run("--dry-run");self.assertEqual(r.returncode,0,r.stderr);self.assertFalse(link.exists())
             r=run("--apply");self.assertEqual(r.returncode,0,r.stderr);self.assertEqual(link.resolve(),target)
             self.assertTrue(other.is_dir())
@@ -51,6 +51,18 @@ class UiDemoTests(unittest.TestCase):
             unexpected=target/"unexpected";unexpected.write_text("not shipped")
             r=run("--remove");self.assertNotEqual(r.returncode,0);self.assertTrue(link.exists())
             unexpected.unlink()
+            for name in ("DemoData.jsc","TibberApp.qmlc"):
+                (target/name).write_bytes(b"native compiled fixture")
+            for name in ("Unknown.qmlc",".unexpected","Model.jsc"):
+                item=target/name
+                if name=="Model.jsc": item.symlink_to(target/"Model.js")
+                else: item.write_text("not shipped")
+                r=run("--remove");self.assertNotEqual(r.returncode,0);self.assertTrue(link.exists())
+                item.unlink()
+            original=target/"Model.js"; content=original.read_bytes()
+            original.write_text("modified source")
+            r=run("--remove");self.assertNotEqual(r.returncode,0);self.assertTrue(link.exists())
+            original.write_bytes(content)
             r=run("--remove");self.assertEqual(r.returncode,0,r.stderr)
             self.assertEqual(list(apps.iterdir()),[other])
             link.symlink_to(other)

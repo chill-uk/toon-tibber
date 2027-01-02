@@ -120,9 +120,9 @@ function metric(model, name) {
     var day=model.ok ? model.days[model.todayIndex] : null, t=day ? day.totals : null;
     if (name==="price") return {title:"Import price",value:price(model.current ? model.current.importPrice : null),
         detail:model.next ? "Next "+price(model.next.importPrice)+"/kWh" : "Next unavailable", unit:"/kWh"};
-    if (name==="energy") return {title:"Grid import today",value:energy(t?t.importWh.value:null),unit:"",
+    if (name==="energy") return {title:"Import today",value:energy(t?t.importWh.value:null),unit:"",
         detail:t ? coverage(t.importWh,t.expected) : model.status};
-    if (name==="export") return {title:"Grid export today",value:energy(t?t.exportWh.value:null),unit:"",
+    if (name==="export") return {title:"Export today",value:energy(t?t.exportWh.value:null),unit:"",
         detail:t ? coverage(t.exportWh,t.expected) : model.status};
     return {title:"Net cost today",value:money(t?t.net:null),unit:"",
         detail:t && t.net!==null ? "Import less export" : "Incomplete settlement"};
@@ -171,4 +171,35 @@ function summaryDecode(raw,now) {
 function summaryNet(period) {
     return period.expected>0 && period.metrics[2].count===period.expected &&
         period.metrics[3].count===period.expected?period.metrics[2].value-period.metrics[3].value:null;
+}
+
+// Presentation-only helpers: all source quantities retain their original units.
+function seriesField(mode, exported) {
+    if (mode==="energy") return exported?"exportWh":"importWh";
+    if (mode==="costs") return exported?"exportRevenue":"importCost";
+    return exported?"exportPrice":"importPrice";
+}
+function seriesLabel(mode, value) {
+    if (mode==="energy") return value===null || value===undefined?"--":(value/1000).toFixed(2);
+    if (mode==="costs") return money(value);
+    return price(value);
+}
+function displayDate(date) {
+    var parts=date.split("-");
+    var months=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    var weekdays=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+    var d=new Date(Date.UTC(+parts[0],+parts[1]-1,+parts[2]));
+    return weekdays[d.getUTCDay()]+", "+(+parts[2])+" "+months[+parts[1]-1]+" "+parts[0];
+}
+function slotEnd(slot) {
+    var m=Number(slot.label.slice(0,2))*60+Number(slot.label.slice(3))+15;
+    return ("0"+Math.floor(m/60)).slice(-2)+":"+("0"+m%60).slice(-2);
+}
+function quarterLabel(day, index) {
+    if (!day || index<0 || index>=day.slots.length) return "--";
+    var s=day.slots[index], next=day.slots[index+1], end=next?next.label:slotEnd(s);
+    // On the autumn repeated hour, distinguish both occurrences. When a
+    // slot crosses the clock change show the actual end and both offsets.
+    var repeated=day.slots.length===100 && s.label.slice(0,2)==="02";
+    return s.label+" – "+end+(next && next.offset!==s.offset?" ("+s.offset+" → "+next.offset+")":repeated?" ("+s.offset+")":"");
 }
