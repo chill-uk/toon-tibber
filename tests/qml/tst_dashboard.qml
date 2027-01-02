@@ -68,6 +68,14 @@ Item {
             }
         }
         function test_visuals(){
+            var keys=["importWh","exportWh","importCost","exportRevenue"], metrics=[], expected=0
+            for(var k=0;k<4;k++) metrics.push([0,0])
+            for(var d=0;d<=dashboard.model.todayIndex;d++){
+                var t=dashboard.model.days[d].totals; expected+=t.expected
+                for(var j=0;j<4;j++){metrics[j][0]+=t[keys[j]].count;metrics[j][1]+=t[keys[j]].value}
+            }
+            dashboard.summary=Model.summaryDecode(JSON.stringify({version:1,generatedAt:1798844400+54000,year:2027,
+                through:1798844400+53100,offset:60,months:[{month:1,expected:expected,metrics:metrics}]}),1798844400+54000)
             for(var i=0;i<4;i++){dashboard.selectView(i);capture(["import","export","prices","net"][i])}
             dashboard.selectView(0);dashboard.selectPeriod(1);capture("month")
             dashboard.selectPeriod(2);capture("year")

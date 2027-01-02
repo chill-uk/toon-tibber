@@ -17,7 +17,7 @@ Rectangle {
     property int dayIndex:model.ok?model.todayIndex+dayOffset:-1
     property var day:dayIndex>=0&&dayIndex<model.days.length?model.days[dayIndex]:null
     property var today:model.ok?model.days[model.todayIndex]:null
-    property var baseDate:today?today.date.split("-"):summary.ok?[String(summary.year),"01","01"]:["2027","01","01"]
+    property var baseDate:today?today.date.split("-"):summary.ok?summary.through.slice(0,10).split("-"):["2027","01","01"]
     property var monthDate:new Date(Date.UTC(+baseDate[0],+baseDate[1]-1+monthOffset,1))
     property int calendarYear:period===1?monthDate.getUTCFullYear():+baseDate[0]+yearOffset
     property int calendarMonth:monthDate.getUTCMonth()+1
@@ -53,6 +53,7 @@ Rectangle {
             if(period===1)for(var j=0;j<summary.months.length;j++)if(summary.months[j].month===calendarMonth)p=summary.months[j];
             if(p){if(key==="net")return p.net;var ix=["importWh","exportWh","importCost","exportRevenue"].indexOf(key);return ix>=0?p.metrics[ix].value:null;}
         }
+        if(key==="net")return null;
         return H.sum(bins,key).value;
     }
     function partial(key){
@@ -62,7 +63,7 @@ Rectangle {
             if(period===1)for(var j=0;j<summary.months.length;j++)if(summary.months[j].month===calendarMonth)p=summary.months[j];
             if(p){var ix=["importWh","exportWh","importCost","exportRevenue"].indexOf(key);return ix>=0&&p.metrics[ix].count<p.expected;}
         }
-        return period!==0;
+        return period!==0&&H.valid(metric(key));
     }
     property string energyKey:view===1?"exportWh":"importWh"
     property string amountKey:view===1?"exportRevenue":"importCost"
@@ -121,7 +122,7 @@ Rectangle {
             visible:root.selected>=0&&root.selected<root.bins.length;z:2;anchors.bottom:parent.bottom;anchors.horizontalCenter:parent.horizontalCenter;width:Math.min(parent.width,460);height:57;radius:8;color:root.panel;border.color:root.dim?"#46545d":"#d1d4d7"
             property var b:visible?root.bins[root.selected]:null
             Text { x:12;y:6;color:root.ink;font.pixelSize:15;font.bold:true;text:parent.b?(root.period===0?Model.quarterLabel(root.day,root.selected):parent.b.label):"" }
-            Text { x:12;y:30;color:root.ink;font.pixelSize:14;text:parent.b?H.format(root.bars[root.selected],3," "+H.unitLabel(root.view,root.unit))+(root.overlay?"   |   "+root.cents(parent.b[root.rateField]):""):"" }
+            Text { x:12;y:30;color:root.ink;font.pixelSize:14;text:parent.b?(root.overlay?Model.energy(parent.b[root.energyKey])+"   |   "+root.cents(parent.b[root.rateField])+"   |   "+Model.money(parent.b[root.amountKey]):H.format(root.bars[root.selected],3," "+H.unitLabel(root.view,root.unit))):"" }
             Text { anchors.right:parent.right;anchors.rightMargin:12;anchors.verticalCenter:parent.verticalCenter;text:"×";font.pixelSize:26;color:root.ink;MouseArea{anchors.fill:parent;anchors.margins:-5;onClicked:root.selected=-1} }
         }
         Rectangle {
