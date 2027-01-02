@@ -127,7 +127,7 @@ Rectangle {
         }
         Rectangle {
             width:parent.width; height:root.detailsOpen?88:30; radius:4; color:root.detailsOpen?root.panel:"transparent"
-            TibberButton { visible:!root.detailsOpen; anchors.centerIn:parent; width:160; height:30; label:"Quarter details"; dim:root.dim; enabled:!!root.slot; onClicked:root.detailsOpen=true }
+            TibberButton { objectName:"quarterDetails"; visible:!root.detailsOpen; anchors.centerIn:parent; width:160; height:30; label:"Quarter details"; dim:root.dim; enabled:!!root.slot; onClicked:root.detailsOpen=true }
             Column {
                 visible:root.detailsOpen
                 anchors.fill:parent; anchors.margins:4; spacing:0
