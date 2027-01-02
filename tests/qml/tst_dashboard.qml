@@ -15,7 +15,9 @@ Item {
             var slots=[]
             for(var i=0;i<96;i++) slots.push([60,100,0,200000,100000,20000,0])
             return Model.decode(JSON.stringify({version:1,mode:"demo",generatedAt:now,
-                days:[{date:Model.localDate(start,60),start:start,slots:slots}]}),now)
+                days:[{date:Model.localDate(start-86400,60),start:start-86400,slots:slots},
+                      {date:Model.localDate(start,60),start:start,slots:slots},
+                      {date:Model.localDate(start+86400,60),start:start+86400,slots:slots}]}),now)
         }
         function test_visuals() {
             var start=1798844400, now=start+12*3600, slots=[]
@@ -27,7 +29,9 @@ Item {
                 slots.push([60,imported,exported,price,sell,Model.settled(imported,price),Model.settled(exported,sell)])
             }
             dashboard.model=Model.decode(JSON.stringify({version:1,mode:"demo",generatedAt:now,
-                days:[{date:Model.localDate(start,60),start:start,slots:slots}]}),now)
+                days:[{date:Model.localDate(start-86400,60),start:start-86400,slots:slots},
+                      {date:Model.localDate(start,60),start:start,slots:slots},
+                      {date:Model.localDate(start+86400,60),start:start+86400,slots:slots}]}),now)
             verify(dashboard.model.ok)
             dashboard.dim=false; dashboard.summaryMode=false; dashboard.navigate(0); dashboard.selected=28
             for(var i=0;i<3;i++) {
@@ -71,6 +75,10 @@ Item {
             dashboard.model=fixture()
             verify(dashboard.model.ok)
             compare(dashboard.day.slots.length,96)
+            mouseClick(findChild(dashboard,"previousDay"),20,15)
+            compare(dashboard.dayOffset,-1)
+            mouseClick(findChild(dashboard,"nextDay"),20,15)
+            compare(dashboard.dayOffset,0)
             verify(dashboard.slot!==null)
             compare(card.display.value,"€0.200")
             var graph=findChild(dashboard,"priceGraph")

@@ -227,7 +227,7 @@ assert.equal(M.seriesField("energy",true),"exportWh");
 assert.equal(M.seriesField("costs",false),"importCost");
 assert.equal(M.seriesField("costs",true),"exportRevenue");
 assert.equal(M.seriesLabel("energy",1234),"1.23");
-assert.equal(M.seriesLabel("costs",-24000),"€-0.02");
+assert.equal(M.seriesLabel("costs",-24000),"€-0.024");
 assert.equal(M.displayDate("2027-01-02"),"Sat, 2 Jan 2027");
 assert.equal(M.quarterLabel(model.days[7],20),"05:00 – 05:15");
 for(const [date, count] of [["2027-03-28T15:00:00+02:00",92],["2027-10-31T15:00:00+01:00",100]]) {

@@ -42,12 +42,13 @@ Rectangle {
             Item {
                 width: parent.width-344; height: parent.height
                 Text {
+                    id:appTitle
                     anchors.verticalCenter: parent.verticalCenter
                     text:"Tibber"; color:root.ink; font.pixelSize:21; font.bold:true
                 }
                 Text {
-                    x:72; anchors.verticalCenter:parent.verticalCenter
-                    width:parent.width-74; elide:Text.ElideRight
+                    anchors.left:appTitle.right; anchors.leftMargin:8; anchors.verticalCenter:parent.verticalCenter
+                    anchors.right:parent.right; elide:Text.ElideRight
                     text:root.model.demo?"DEMO":root.model.status
                     font.pixelSize:12; font.bold:false
                     color:root.model.demo?(root.dim?"#efb879":"#946027"):root.muted
@@ -120,7 +121,7 @@ Rectangle {
         Text {
             width:parent.width; height:18; verticalAlignment:Text.AlignVCenter
             property var range:chart.range
-            text:range.low?"Low "+Model.seriesLabel(root.viewMode,range.low[chart.field])+" at "+range.low.label+"    ·    High "+Model.seriesLabel(root.viewMode,range.high[chart.field])+" at "+range.high.label+"     |     Grey: missing":"No values available"
+            text:range.low?"Low "+Model.seriesLabel(root.viewMode,range.low[chart.field])+" at "+range.low.label+"    ·    High "+Model.seriesLabel(root.viewMode,range.high[chart.field])+" at "+range.high.label+"     |     Grey: no data / open":"No values available"
             color:root.muted; font.pixelSize:12; font.bold:false; elide:Text.ElideRight
         }
         Rectangle {

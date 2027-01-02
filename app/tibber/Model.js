@@ -181,7 +181,7 @@ function seriesField(mode, exported) {
 }
 function seriesLabel(mode, value) {
     if (mode==="energy") return value===null || value===undefined?"--":(value/1000).toFixed(2);
-    if (mode==="costs") return money(value);
+    // Per-quarter amounts also need millieuro precision on the graph.
     return price(value);
 }
 function displayDate(date) {
