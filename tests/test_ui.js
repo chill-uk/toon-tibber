@@ -83,7 +83,7 @@ const init=qml.slice(qml.indexOf("    function init()"),qml.indexOf("    FileIO"
 const calls=[];
 const native=vm.createContext({registry:{registerWidget:(...a)=>calls.push(a)},Qt:{resolvedUrl:s=>s},root:{},overviewUrl:"TibberOverview.qml"});
 vm.runInContext(init+"\ninit()",native);
-assert.equal(calls.filter(a=>a[0]==="tile").length,4);
+assert.equal(calls.filter(a=>a[0]==="tile").length,5);
 assert.equal(calls.filter(a=>a[0]==="screen").length,1);
 assert.equal(calls.filter(a=>a[0]==="settingsFrame").length,1);
 for(const tile of calls.filter(a=>a[0]==="tile")) {

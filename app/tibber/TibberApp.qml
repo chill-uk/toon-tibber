@@ -18,6 +18,7 @@ App {
         registerTile("TibberImportTile.qml", "Import", 420)
         registerTile("TibberExportTile.qml", "Export", 430)
         registerTile("TibberCostTile.qml", "Net cost", 440)
+        registerTile("TibberPriceGraphTile.qml", "Price graph", 450)
     }
     function registerTile(path, label, weight) {
         registry.registerWidget("tile", Qt.resolvedUrl(path), root, null,

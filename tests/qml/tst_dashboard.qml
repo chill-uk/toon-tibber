@@ -6,6 +6,7 @@ Item {
     width:800; height:480
     Tibber.TibberDashboard { id: dashboard; anchors.fill:parent }
     Tibber.TibberMetricCard { id: card; width:160; height:130; visible:false; model:dashboard.model }
+    Tibber.TibberPriceGraph { id: mini; width:160; height:100; visible:false; compact:true; interactive:false; day:dashboard.day }
     TestCase {
         name:"Dashboard"; when:windowShown
         function fixture() {
@@ -22,6 +23,11 @@ Item {
             compare(dashboard.day.slots.length,96)
             verify(dashboard.slot!==null)
             compare(card.display.value,"€0.200")
+            var graph=findChild(dashboard,"priceGraph")
+            verify(graph!==null)
+            mouseClick(graph,graph.width/2,graph.height/2)
+            verify(dashboard.selected>=47 && dashboard.selected<=48)
+            compare(mini.day.slots.length,96)
             dashboard.selected=4
             compare(dashboard.slot.label,"01:00")
             dashboard.exportRate=true

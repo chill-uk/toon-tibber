@@ -4,6 +4,8 @@ Item {
     id: graph
     property var day: null
     property bool exportRate: false
+    property bool interactive: true
+    property bool compact: false
     property bool dim: false
     property int selected: -1
     property var range: day ? (exportRate ? day.exportScale : day.importScale) : {min:0,max:0,span:1,low:null,high:null}
@@ -14,7 +16,7 @@ Item {
     }
     Text {
         x: 6; y: 3
-        text: graph.range.low ? Model.price(graph.range.max)+"/kWh" : "No prices available"
+        text: graph.range.low ? Model.price(graph.range.max)+(graph.compact ? "" : "/kWh") : "No prices available"
         font.pixelSize: 12; color: graph.dim ? "#d0dce1" : "#42616e"
     }
     Item {
@@ -57,6 +59,7 @@ Item {
         // One touch target, not 100 tiny MouseAreas; drag to inspect a quarter.
         MouseArea {
             anchors.fill: parent
+            enabled: graph.interactive
             function choose(x) {
                 if (graph.day && width>0)
                     graph.slotSelected(Math.max(0,Math.min(graph.day.slots.length-1,Math.floor(x/width*graph.day.slots.length))))
@@ -73,8 +76,8 @@ Item {
             Text {
                 width: plot.width/4
                 property int quarter: graph.day ? Math.floor(index*graph.day.slots.length/4) : 0
-                text: graph.day ? graph.day.slots[quarter].label : ""
-                color: graph.dim?"#d0dce1":"#42616e"; font.pixelSize: 12
+                text: graph.day && (!graph.compact || index%2===0) ? graph.day.slots[quarter].label : ""
+                color: graph.dim?"#d0dce1":"#42616e"; font.pixelSize: graph.compact ? 9 : 12
             }
         }
     }

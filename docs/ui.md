@@ -8,8 +8,8 @@ The Tibber QML wrappers themselves are not device-verified. No proprietary
 QML or assets are included; the thumbnail is an original small PNG.
 
 ## Features
-- Four optional native tiles: current import tariff, today's grid import,
-  today's grid export, and today's net variable electricity cost.
+- Five optional native tiles: current import tariff, today's grid import,
+  today's grid export, today's net variable electricity cost, and daily import price graph.
 - Select a tile to open the overview; native tile long-press behavior stays
   with the firmware. All tiles are initially in the existing General picker
   category, avoiding the EcoFlow optional internal picker extension.

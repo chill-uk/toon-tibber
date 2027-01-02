@@ -62,6 +62,7 @@ Rectangle {
         }
         TibberPriceGraph {
             id: chart
+            objectName: "priceGraph"
             width: parent.width
             height: Math.max(70,parent.height-245)
             day:root.day; exportRate:root.exportRate; dim:root.dim; selected:root.slotIndex
