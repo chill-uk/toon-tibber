@@ -91,3 +91,29 @@ for(const tile of calls.filter(a=>a[0]==="tile")) {
     assert.ok(fs.existsSync(path.join(root,"app/tibber",tile[1])));
 }
 console.log("Settlement consistency and native registry fixtures passed");
+// Feed the real C snapshot output through the actual QML JS model.
+const tmp=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"tibber-live-fixture-"));
+try {
+    const bin=path.join(tmp,"pricing");
+    cp.execFileSync("cc",["-std=c99","-Wall","-Wextra","-Werror","-o",bin,path.join(root,"src/pricing.c")]);
+    for (const [iso,quarters] of [["2027-01-02T18:17:00+01:00",96],
+                                  ["2027-03-28T15:00:00+02:00",92],
+                                  ["2027-10-31T15:00:00+01:00",100]]) {
+        const now=Date.parse(iso)/1000;
+        const [start,closed,end]=cp.execFileSync(bin,["--snapshot-range",String(now),"0"],{encoding:"utf8"}).trim().split(" ").map(Number);
+        const paths=[1000,500,200000,-100000,200000,-50000].map((value,i)=>{
+            const data={};
+            for(let t=start;t<=(i===2||i===3?end:closed);t+=900) data[t]=value;
+            const p=path.join(tmp,String(i)); fs.writeFileSync(p,JSON.stringify(data)); return p;
+        });
+        const raw=cp.execFileSync(bin,["--snapshot",String(now),"0",...paths],{encoding:"utf8"});
+        const live=M.decode(raw,now);
+        assert.equal(live.ok,true);
+        assert.equal(live.demo,false);
+        assert.equal(live.days[0].slots.length,quarters);
+        assert.equal(live.current.importWh,null);
+        assert.equal(live.current.exportPrice,-100000);
+        assert.equal(live.days[0].totals.net,live.days[0].totals.expected*250000);
+    }
+} finally { fs.rmSync(tmp,{recursive:true,force:true}); }
+console.log("C-to-QML live snapshot integration passed");

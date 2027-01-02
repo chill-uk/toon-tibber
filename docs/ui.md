@@ -42,7 +42,7 @@ it does not require Python on Toon. The generated JSON is ignored by git.
 The standalone preview is not a native app and is not included in its folder.
 
 ## Snapshot contract (version 1)
-The future read-only publisher will atomically replace
+The [read-only snapshot publisher](snapshot.md) can atomically replace
 `/tmp/toon-tibber-live.json` (verify the path is RAM-backed on the target).
 No RRD writes, HTTP calls, child processes or history updates from QML.
 FileIO reads once at startup and every ten seconds; snapshots older than
@@ -90,11 +90,11 @@ reproduce the stored value with existing backend rounding; it never
 writes a corrected value. The same 120-second completion grace as the
 settlement script is used. Totals exclude future/incomplete quarters.
 Net = import cost − export revenue; fixed fees, netting and invoice-specific
-rules are not included. Live data, if supplied in the future, is labelled
+rules are not included. Live data, when supplied, is labelled
 a variable cost estimate. Demo data always has an explicit DEMO marker.
-A production snapshot adapter must read bounded existing RRD ranges and
-handle missing samples without zero-filling; no such adapter or service
-is enabled by this change.
+The host-fixture-tested publisher reads bounded existing RRD ranges and
+handles missing samples without zero-filling. It is not automatically
+started or deployed; native device validation remains pending.
 
 ## Tests
 ```sh

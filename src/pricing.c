@@ -22,8 +22,8 @@ struct point { int64_t t; int32_t value; };
 struct price { int64_t t; int32_t total, energy, tax, export_price; };
 static struct price prices[MAX_POINTS];
 static size_t np;
-static struct point archives[4][MAX_POINTS];
-static int counts[4];
+static struct point archives[6][MAX_POINTS];
+static int counts[6];
 
 static void ws(void) {
     while (pos<len && strchr(" \t\r\n",json[pos])) pos++;
@@ -297,8 +297,112 @@ static int32_t settle(int32_t wh,int32_t price) {
     int64_t result=(product+(product<0?-500:500))/1000;
     return result<INT32_MIN || result>=MISSING?MISSING:(int32_t)result;
 }
+/* Snapshot calendar: Netherlands CET/CEST, EU last-Sunday rule.
+ * Deliberately independent of the thermostat's GMT clock / installed tzdata.
+ * These rules are limited to the supported 2020..2037 epoch range. */
+static int64_t daynum(int y,int m,int d) {
+    int64_t days=0;
+    for(int year=1970;year<y;year++) days+=365+leap(year);
+    for(int month=1;month<m;month++) days+=monthdays(y,month);
+    return days+d-1;
+}
+static void civil(int64_t days,int *y,int *m,int *d) {
+    *y=1970; *m=1;
+    while(days>=365+leap(*y)) { days-=365+leap(*y); ++*y; }
+    while(days>=monthdays(*y,*m)) { days-=monthdays(*y,*m); ++*m; }
+    *d=(int)days+1;
+}
+static int64_t transition(int y,int m) {
+    int64_t last=daynum(y,m,monthdays(y,m));
+    return (last-(last+4)%7)*86400+3600;
+}
+static int offset_minutes(int64_t t) {
+    int y,m,d;
+    civil(t/86400,&y,&m,&d);
+    return t>=transition(y,3) && t<transition(y,10)?120:60;
+}
+static int64_t midnight(int64_t localday) {
+    /* At midnight on either transition day, offset is the pre-transition one. */
+    int64_t nominal=localday*86400;
+    return nominal-offset_minutes(nominal-7200)*60;
+}
+struct window {
+    int64_t localday,start,completed,price_end;
+    int days;
+};
+static int snapshot_window(const char *now_arg,const char *days_arg,int64_t *now,struct window *w) {
+    int64_t past;
+    if(!arg(now_arg,now) || !arg(days_arg,&past) || past<0 || past>7 ||
+       *now<MIN_EPOCH || *now>=INT64_C(2147300000)) return 0;
+    w->localday=(*now+offset_minutes(*now)*60)/86400-past;
+    w->days=(int)past+2;
+    w->start=midnight(w->localday);
+    w->completed=((*now-120)/900)*900-900;
+    w->price_end=midnight(w->localday+w->days)-900;
+    if(w->start-900<MIN_EPOCH || w->price_end>=MAX_EPOCH ||
+       w->price_end< w->start || (w->price_end-w->start)/900+1>MAX_POINTS ||
+       w->price_end>(*now/900)*900+199*900) return 0;
+    return 1;
+}
+static int snapshot_archive(const char *path,int a,int64_t start,int64_t end) {
+    if(end<start) return !strcmp(path,"-");
+    if(!rrd(path,a) || counts[a]!=(end-start)/900+1) return 0;
+    for(int k=0;k<counts[a];k++) {
+        if(archives[a][k].t!=start+(int64_t)k*900) return 0;
+        if(a<2 && archives[a][k].value<0) return 0;
+    }
+    return 1;
+}
+static void jsoncell(int32_t value) {
+    if(value==MISSING) fputs("null",stdout);
+    else cell(value);
+}
+static int snapshot(int64_t now,const struct window *w,char **paths) {
+    for(int a=0;a<6;a++) {
+        int64_t end=(a==2 || a==3)?w->price_end:w->completed;
+        if(!snapshot_archive(paths[a],a,w->start,end)) {
+            fprintf(stderr,"Snapshot archive %d rejected (invalid data or unexpected range)\n",a+1);
+            return 0;
+        }
+    }
+    printf("{\"version\":1,\"mode\":\"live\",\"generatedAt\":%" PRId64 ",\"days\":[",now);
+    for(int day=0;day<w->days;day++) {
+        int y,m,d;
+        civil(w->localday+day,&y,&m,&d);
+        int64_t first=midnight(w->localday+day), next=midnight(w->localday+day+1);
+        printf("%s{\"date\":\"%04d-%02d-%02d\",\"start\":%" PRId64 ",\"slots\":[",day?",":"",y,m,d,first);
+        for(int64_t t=first;t<next;t+=900) {
+            int k=(int)((t-w->start)/900);
+            int32_t v[6];
+            for(int a=0;a<6;a++) v[a]=k<counts[a]?archives[a][k].value:MISSING;
+            /* Reads across archives are not transactional: mask stale financial
+             * samples, don't calculate replacements or modify archived data. */
+            if(v[4]!=settle(v[0],v[2])) v[4]=MISSING;
+            if(v[5]!=settle(v[1],v[3])) v[5]=MISSING;
+            printf("%s[%d",t==first?"":",",offset_minutes(t));
+            for(int a=0;a<6;a++) { putchar(','); jsoncell(v[a]); }
+            putchar(']');
+        }
+        fputs("]}",stdout);
+    }
+    puts("]}");
+    return !ferror(stdout);
+}
 int main(int argc,char **argv) {
     int64_t adjustment=0;
+    if((argc==4 && !strcmp(argv[1],"--snapshot-range")) ||
+       (argc==10 && !strcmp(argv[1],"--snapshot"))) {
+        int64_t now;
+        struct window w;
+        if(!snapshot_window(argv[2],argv[3],&now,&w)) {
+            fputs("Invalid snapshot clock or day window\n",stderr); return 1;
+        }
+        if(argc==4) {
+            printf("%" PRId64 " %" PRId64 " %" PRId64 "\n",w.start,w.completed,w.price_end);
+            return ferror(stdout)?1:0;
+        }
+        return snapshot(now,&w,argv+4)?0:1;
+    }
     if((argc==3 || argc==4) && (!strcmp(argv[1],"--prices") || !strcmp(argv[1],"--history"))) {
         if(argc==4 && (!arg(argv[3],&adjustment) || adjustment<=-INT32_MAX || adjustment>=INT32_MAX)) return 2;
         if(pricefile(argv[2],!strcmp(argv[1],"--history"),argc==4,adjustment)) return 0;
@@ -327,6 +431,8 @@ int main(int argc,char **argv) {
     }
     fputs("Usage: toon-tibber-pricing --prices|--history FILE [EXPORT_ADJUSTMENT_MICROEUR_PER_KWH]\n"
           "       toon-tibber-pricing --dump RRD.json\n"
-          "       toon-tibber-pricing --settle IMPORT_ENERGY EXPORT_ENERGY IMPORT_PRICE EXPORT_PRICE\n",stderr);
+          "       toon-tibber-pricing --settle IMPORT_ENERGY EXPORT_ENERGY IMPORT_PRICE EXPORT_PRICE\n"
+          "       toon-tibber-pricing --snapshot-range NOW HISTORY_DAYS\n"
+          "       toon-tibber-pricing --snapshot NOW HISTORY_DAYS IE EE IP EP IC ER\n",stderr);
     return 2;
 }

@@ -28,7 +28,9 @@
 - [ ] Verify real non-empty quarter-hour prices, Dutch contract import/export rules and on-device financial writes.
 - [ ] Implement reconciliation, missing-data handling and restart recovery.
 - [x] Build offline QtQuick-compatible price, usage and financial widget candidates with synthetic snapshots and JavaScript fixtures.
-- [ ] Verify desktop QML rendering and native Toon registration; implement bounded read-only RRD snapshot publishing.
+- [x] Verify standalone desktop QML component fixtures in CI.
+- [x] Implement bounded read-only RRD snapshot publishing and C-to-QML model fixtures.
+- [ ] Validate updated ARM binary, live snapshot queries, FileIO and native Toon registration on hardware.
 - [ ] Add long-range history browsing and monthly/yearly summaries.
 - [ ] Validate Toon 2 separately.
 
